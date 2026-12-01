@@ -6,7 +6,7 @@
     <title>Smart Crisp Document & Map Scanner</title>
     <style>
         body { font-family: sans-serif; margin: 20px; background: #f4f4f9; text-align: center; }
-        .controls { margin: 15px auto; max-width: 700px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .controls { margin: 15px auto; max-width: 720px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
         button, input[type="file"] { padding: 10px 15px; font-size: 14px; cursor: pointer; border-radius: 5px; border: 1px solid #ccc; background: #fff; }
         button.primary { background: #007bff; color: white; border: none; font-weight: bold; }
         button.crisp { background: #198754; color: white; border: none; font-weight: bold; }
@@ -14,6 +14,9 @@
         .slider-box { display: flex; flex-direction: column; font-size: 12px; text-align: left; }
         canvas { max-width: 100%; border: 1px solid #333; margin-top: 10px; touch-action: none; background: #fff; }
         .canvas-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+        .legend { font-size: 13px; color: #444; margin-top: 5px; }
+        .dot-red { display: inline-block; width: 10px; height: 10px; background: red; border-radius: 50%; }
+        .dot-blue { display: inline-block; width: 10px; height: 10px; background: #0066ff; border-radius: 50%; }
         #status { font-weight: bold; color: #d9534f; }
         #status.ready { color: #198754; }
     </style>
@@ -24,7 +27,6 @@
     <p id="status">Loading OpenCV engine... You can still select your photo now.</p>
 
     <div class="controls">
-        <!-- File input is enabled right away -->
         <input type="file" id="imageInput" accept="image/*">
         
         <div class="slider-box">
@@ -39,11 +41,16 @@
 
     <div class="canvas-container">
         <div>
-            <h4>1. Adjust 4 Corners</h4>
+            <h4>1. Adjust Corners & Edges</h4>
+            <div class="legend">
+                <span class="dot-red"></span> Corner (Angle) &nbsp;|&nbsp; 
+                <span class="dot-blue"></span> Edge Center (Parallel Move)
+            </div>
             <canvas id="inputCanvas"></canvas>
         </div>
         <div>
             <h4>2. Crisp Scanned Output</h4>
+            <div class="legend">&nbsp;</div>
             <canvas id="outputCanvas"></canvas>
         </div>
     </div>
@@ -62,7 +69,7 @@
         const contrastVal = document.getElementById('contrastVal');
         
         let points = [];
-        let draggingPoint = null;
+        let dragState = null; // { type: 'corner' | 'edge', index: number, lastPos: {x, y} }
         let scale = 1;
 
         function checkEnableButtons() {
@@ -80,7 +87,6 @@
             checkEnableButtons();
         }
 
-        // Poll & hook runtime initialization reliably
         var Module = {
             onRuntimeInitialized: function() {
                 markCvReady();
@@ -124,22 +130,32 @@
 
             const w = inputCanvas.width;
             const h = inputCanvas.height;
-            const pad = 25;
+            const pad = 30;
 
             points = [
-                { x: pad, y: pad },
-                { x: w - pad, y: pad },
-                { x: w - pad, y: h - pad },
-                { x: pad, y: h - pad }
+                { x: pad, y: pad },         // 0: Top-Left
+                { x: w - pad, y: pad },     // 1: Top-Right
+                { x: w - pad, y: h - pad }, // 2: Bottom-Right
+                { x: pad, y: h - pad }      // 3: Bottom-Left
             ];
             drawOverlay();
+        }
+
+        function getEdgeMidpoints() {
+            return [
+                { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 }, // Top edge (0-1)
+                { x: (points[1].x + points[2].x) / 2, y: (points[1].y + points[2].y) / 2 }, // Right edge (1-2)
+                { x: (points[2].x + points[3].x) / 2, y: (points[2].y + points[3].y) / 2 }, // Bottom edge (2-3)
+                { x: (points[3].x + points[0].x) / 2, y: (points[3].y + points[0].y) / 2 }  // Left edge (3-0)
+            ];
         }
 
         function drawOverlay() {
             ctx.clearRect(0, 0, inputCanvas.width, inputCanvas.height);
             ctx.drawImage(imgElement, 0, 0, inputCanvas.width, inputCanvas.height);
 
-            ctx.strokeStyle = '#00ff00';
+            // Draw bounding lines
+            ctx.strokeStyle = '#00e600';
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(points[0].x, points[0].y);
@@ -147,11 +163,27 @@
             ctx.closePath();
             ctx.stroke();
 
-            points.forEach(p => {
-                ctx.fillStyle = 'rgba(255, 0, 0, 0.75)';
+            // Draw Blue Edge Midpoint Handles (For Parallel Shift)
+            const midpoints = getEdgeMidpoints();
+            midpoints.forEach(m => {
+                ctx.fillStyle = 'rgba(0, 102, 255, 0.85)';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+                ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
                 ctx.fill();
+                ctx.stroke();
+            });
+
+            // Draw Red Corner Handles (For Angle / Vertex Adjust)
+            points.forEach(p => {
+                ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
             });
         }
 
@@ -164,23 +196,66 @@
 
         function handleStart(e) {
             const pos = getPointerPos(e);
-            points.forEach((p, idx) => {
-                if (Math.hypot(p.x - pos.x, p.y - pos.y) < 22) draggingPoint = idx;
-            });
+            
+            // 1. Check corners first (priority)
+            for (let i = 0; i < 4; i++) {
+                if (Math.hypot(points[i].x - pos.x, points[i].y - pos.y) < 18) {
+                    dragState = { type: 'corner', index: i, lastPos: pos };
+                    return;
+                }
+            }
+
+            // 2. Check edge midpoints for parallel translation
+            const midpoints = getEdgeMidpoints();
+            for (let i = 0; i < 4; i++) {
+                if (Math.hypot(midpoints[i].x - pos.x, midpoints[i].y - pos.y) < 18) {
+                    dragState = { type: 'edge', index: i, lastPos: pos };
+                    return;
+                }
+            }
+        }
+
+        function clamp(val, min, max) {
+            return Math.max(min, Math.min(max, val));
         }
 
         function handleMove(e) {
-            if (draggingPoint === null) return;
+            if (!dragState) return;
             e.preventDefault();
             const pos = getPointerPos(e);
-            points[draggingPoint] = {
-                x: Math.max(0, Math.min(inputCanvas.width, pos.x)),
-                y: Math.max(0, Math.min(inputCanvas.height, pos.y))
-            };
+
+            if (dragState.type === 'corner') {
+                points[dragState.index] = {
+                    x: clamp(pos.x, 0, inputCanvas.width),
+                    y: clamp(pos.y, 0, inputCanvas.height)
+                };
+            } else if (dragState.type === 'edge') {
+                const idx1 = dragState.index;
+                const idx2 = (dragState.index + 1) % 4;
+
+                let dx = pos.x - dragState.lastPos.x;
+                let dy = pos.y - dragState.lastPos.y;
+
+                // Keep both endpoints within canvas boundaries so the line stays strictly parallel
+                const minX = Math.min(points[idx1].x, points[idx2].x);
+                const maxX = Math.max(points[idx1].x, points[idx2].x);
+                const minY = Math.min(points[idx1].y, points[idx2].y);
+                const maxY = Math.max(points[idx1].y, points[idx2].y);
+
+                dx = clamp(dx, -minX, inputCanvas.width - maxX);
+                dy = clamp(dy, -minY, inputCanvas.height - maxY);
+
+                points[idx1].x += dx;
+                points[idx1].y += dy;
+                points[idx2].x += dx;
+                points[idx2].y += dy;
+
+                dragState.lastPos = pos;
+            }
             drawOverlay();
         }
 
-        function handleEnd() { draggingPoint = null; }
+        function handleEnd() { dragState = null; }
 
         inputCanvas.addEventListener('mousedown', handleStart);
         inputCanvas.addEventListener('mousemove', handleMove);
@@ -273,7 +348,6 @@
             link.click();
         });
     </script>
-    <!-- Fast global CDN for OpenCV.js -->
     <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.min.js" onerror="statusEl.innerText='Failed to load OpenCV. Check internet connection.';"></script>
 </body>
 </html>
