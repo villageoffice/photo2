@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Crisp Document & Map Scanner</title>
-    <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady();"></script>
     <style>
         body { font-family: sans-serif; margin: 20px; background: #f4f4f9; text-align: center; }
         .controls { margin: 15px auto; max-width: 700px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
@@ -15,15 +14,18 @@
         .slider-box { display: flex; flex-direction: column; font-size: 12px; text-align: left; }
         canvas { max-width: 100%; border: 1px solid #333; margin-top: 10px; touch-action: none; background: #fff; }
         .canvas-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+        #status { font-weight: bold; color: #d9534f; }
+        #status.ready { color: #198754; }
     </style>
 </head>
 <body>
 
     <h2>Smart Crisp Document & Map Scanner</h2>
-    <p id="status">Loading OpenCV engine... Please wait.</p>
+    <p id="status">Loading OpenCV engine... You can still select your photo now.</p>
 
     <div class="controls">
-        <input type="file" id="imageInput" accept="image/*" disabled>
+        <!-- File input is enabled right away -->
+        <input type="file" id="imageInput" accept="image/*">
         
         <div class="slider-box">
             <label for="contrastSlider">Line Darkness / Crispness: <span id="contrastVal">1.8</span></label>
@@ -48,8 +50,11 @@
 
     <script>
         let cvReady = false;
+        let imageLoaded = false;
         let imgElement = new Image();
         let lastMode = 'crisp';
+
+        const statusEl = document.getElementById('status');
         const inputCanvas = document.getElementById('inputCanvas');
         const outputCanvas = document.getElementById('outputCanvas');
         const ctx = inputCanvas.getContext('2d');
@@ -60,6 +65,35 @@
         let draggingPoint = null;
         let scale = 1;
 
+        function checkEnableButtons() {
+            if (cvReady && imageLoaded) {
+                document.getElementById('crispScanBtn').disabled = false;
+                document.getElementById('bwScanBtn').disabled = false;
+            }
+        }
+
+        function markCvReady() {
+            if (cvReady) return;
+            cvReady = true;
+            statusEl.innerText = "Engine Ready! Select a photo or click Scan.";
+            statusEl.classList.add('ready');
+            checkEnableButtons();
+        }
+
+        // Poll & hook runtime initialization reliably
+        var Module = {
+            onRuntimeInitialized: function() {
+                markCvReady();
+            }
+        };
+
+        const checkCvInterval = setInterval(() => {
+            if (typeof cv !== 'undefined' && cv.Mat) {
+                markCvReady();
+                clearInterval(checkCvInterval);
+            }
+        }, 300);
+
         contrastSlider.addEventListener('input', () => {
             contrastVal.innerText = contrastSlider.value;
             if (!document.getElementById('crispScanBtn').disabled) {
@@ -67,21 +101,15 @@
             }
         });
 
-        function onOpenCvReady() {
-            cvReady = true;
-            document.getElementById('status').innerText = "Ready! Upload your map or document photo.";
-            document.getElementById('imageInput').disabled = false;
-        }
-
         document.getElementById('imageInput').addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (event) => {
                 imgElement.onload = () => {
+                    imageLoaded = true;
                     setupCanvas();
-                    document.getElementById('crispScanBtn').disabled = false;
-                    document.getElementById('bwScanBtn').disabled = false;
+                    checkEnableButtons();
                 };
                 imgElement.src = event.target.result;
             };
@@ -126,3 +154,126 @@
                 ctx.fill();
             });
         }
+
+        function getPointerPos(e) {
+            const rect = inputCanvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        function handleStart(e) {
+            const pos = getPointerPos(e);
+            points.forEach((p, idx) => {
+                if (Math.hypot(p.x - pos.x, p.y - pos.y) < 22) draggingPoint = idx;
+            });
+        }
+
+        function handleMove(e) {
+            if (draggingPoint === null) return;
+            e.preventDefault();
+            const pos = getPointerPos(e);
+            points[draggingPoint] = {
+                x: Math.max(0, Math.min(inputCanvas.width, pos.x)),
+                y: Math.max(0, Math.min(inputCanvas.height, pos.y))
+            };
+            drawOverlay();
+        }
+
+        function handleEnd() { draggingPoint = null; }
+
+        inputCanvas.addEventListener('mousedown', handleStart);
+        inputCanvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        inputCanvas.addEventListener('touchstart', handleStart, { passive: false });
+        inputCanvas.addEventListener('touchmove', handleMove, { passive: false });
+        window.addEventListener('touchend', handleEnd);
+
+        function processDocument(mode) {
+            if (!cvReady) {
+                alert("OpenCV engine is still loading, please wait 2 seconds and try again.");
+                return;
+            }
+            lastMode = mode;
+            let tempCanvas = document.createElement('canvas');
+            tempCanvas.width = imgElement.width;
+            tempCanvas.height = imgElement.height;
+            tempCanvas.getContext('2d').drawImage(imgElement, 0, 0);
+            
+            let src = cv.imread(tempCanvas);
+            
+            let srcCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                points[0].x / scale, points[0].y / scale,
+                points[1].x / scale, points[1].y / scale,
+                points[2].x / scale, points[2].y / scale,
+                points[3].x / scale, points[3].y / scale
+            ]);
+
+            const widthTop = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / scale;
+            const widthBottom = Math.hypot(points[2].x - points[3].x, points[2].y - points[3].y) / scale;
+            const maxWidth = Math.max(widthTop, widthBottom);
+
+            const heightLeft = Math.hypot(points[3].x - points[0].x, points[3].y - points[0].y) / scale;
+            const heightRight = Math.hypot(points[2].x - points[1].x, points[2].y - points[1].y) / scale;
+            const maxHeight = Math.max(heightLeft, heightRight);
+
+            let dstCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                0, 0,
+                maxWidth, 0,
+                maxWidth, maxHeight,
+                0, maxHeight
+            ]);
+
+            let M = cv.getPerspectiveTransform(srcCoords, dstCoords);
+            let warped = new cv.Mat();
+            cv.warpPerspective(src, warped, M, new cv.Size(maxWidth, maxHeight), cv.INTER_CUBIC);
+
+            let gray = new cv.Mat();
+            cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
+
+            let bg = new cv.Mat();
+            let kSize = Math.max(31, Math.floor(Math.min(maxWidth, maxHeight) / 15) | 1);
+            cv.GaussianBlur(gray, bg, new cv.Size(kSize, kSize), 0);
+
+            let normalized = new cv.Mat();
+            cv.divide(gray, bg, normalized, 255.0);
+
+            let finalOutput = new cv.Mat();
+
+            if (mode === 'crisp') {
+                let blurred = new cv.Mat();
+                let sharpened = new cv.Mat();
+                cv.GaussianBlur(normalized, blurred, new cv.Size(0, 0), 1.5);
+                cv.addWeighted(normalized, 1.6, blurred, -0.6, 0, sharpened);
+
+                let alpha = parseFloat(contrastSlider.value);
+                let beta = 255 * (1 - alpha) + 15;
+                sharpened.convertTo(finalOutput, -1, alpha, beta);
+
+                blurred.delete();
+                sharpened.delete();
+            } else {
+                cv.threshold(normalized, finalOutput, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+            }
+
+            cv.imshow('outputCanvas', finalOutput);
+            document.getElementById('downloadBtn').disabled = false;
+
+            src.delete(); srcCoords.delete(); dstCoords.delete(); M.delete();
+            warped.delete(); gray.delete(); bg.delete(); normalized.delete(); finalOutput.delete();
+        }
+
+        document.getElementById('crispScanBtn').addEventListener('click', () => processDocument('crisp'));
+        document.getElementById('bwScanBtn').addEventListener('click', () => processDocument('bw'));
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = 'crisp-scanned-map.png';
+            link.href = outputCanvas.toDataURL('image/png');
+            link.click();
+        });
+    </script>
+    <!-- Fast global CDN for OpenCV.js -->
+    <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.min.js" onerror="statusEl.innerText='Failed to load OpenCV. Check internet connection.';"></script>
+</body>
+</html>
