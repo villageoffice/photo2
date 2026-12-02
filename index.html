@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ProScan Studio — Document & Map Scanner</title>
+    <title>ProScan Smart Scanner — Free Web Document & Map Scanner</title>
     <link rel="stylesheet" href="style.css">
     <!-- PeerJS for P2P Local Wi-Fi Camera Sync -->
     <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -37,7 +37,8 @@
             <button id="inboxBtn" class="btn primary">📥 Receive Folder</button>
             <button id="nextPhotoBtn" class="btn success" hidden>Next Photo</button>
             <span id="inboxStatus"></span>
-            <button id="openPhoneLinkBtn" class="btn">Connect Mobile Camera</button>
+            <button id="webcamBtn" class="btn">🎥 PC Webcam</button>
+            <button id="openPhoneLinkBtn" class="btn">📱 Connect Phone</button>
 
             <div class="control-group">
                 <span>Crispness:</span>
@@ -75,6 +76,23 @@
             <button id="addPageBtn" class="btn" disabled>Add Page</button>
             <button id="downloadPdfBtn" class="btn" disabled>Save PDF</button>
             <button id="clearPagesBtn" class="btn" hidden>Clear Pages</button>
+        </div>
+
+        <div id="webcamPanel" class="camera-panel" hidden>
+            <div class="camera-head">
+                <strong>PC / Laptop Webcam</strong>
+                <span id="webcamStatus">Camera off</span>
+            </div>
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <div class="camera-controls">
+                <button id="startWebcamBtn" class="btn primary">Start Camera</button>
+                <button id="captureWebcamBtn" class="btn success" disabled>Capture & Scan</button>
+                <button id="stopWebcamBtn" class="btn" disabled>Stop</button>
+                <label class="control-group">Camera:
+                    <select id="webcamSelect"><option value="">Default camera</option></select>
+                </label>
+            </div>
+            <p class="camera-note">Chrome / Edge: allow camera permission. For GitHub Pages, use the HTTPS URL. The camera image is processed locally in this browser.</p>
         </div>
 
         <div class="workspace" data-view="both">
@@ -151,6 +169,17 @@
             </section>
 
             <section>
+                <h3>★ PC Webcam Scanner</h3>
+                <ol>
+                    <li><b>🎥 PC Webcam</b> അമർത്തി ക്യാമറ തിരഞ്ഞെടുക്കുക.</li>
+                    <li><b>Start Camera</b> അമർത്തി Chrome / Edge ചോദിക്കുന്ന Camera permission → <b>Allow</b> നൽകുക.</li>
+                    <li>രേഖ/മാപ്പ് ക്യാമറയ്ക്ക് മുന്നിൽ ശരിയായി വച്ച് <b>Capture &amp; Scan</b> അമർത്തുക.</li>
+                    <li>Capture ചെയ്ത ചിത്രം സാധാരണ സ്കാനിംഗ് പോലെ നാല് മൂലകൾ കണ്ടെത്തി crop/deskew ചെയ്യാം.</li>
+                </ol>
+                <p class="note">Webcam-ന്റെ live preview മാത്രം വീഡിയോയാണ്; Capture ചെയ്ത frame ആണ് യഥാർത്ഥ scan input. GitHub Pages-ൽ ഇത് HTTPS ആയതിനാൽ സാധാരണ browser camera permission ലഭിക്കും.</p>
+            </section>
+
+            <section>
                 <h3>★ Send to PC രീതി (QR / PIN വേണ്ട)</h3>
                 <p>"Send to TV" പോലെ: ഫോണിൽ നിന്ന് ഫോട്ടോ PC-യിലേക്ക് അയക്കുക, ProScan അത് തനിയെ എടുക്കും.</p>
                 <ol>
@@ -165,7 +194,7 @@
             </section>
 
             <section>
-                <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ (വെബ്സൈറ്റ് / GitHub Pages)</h3>
+                <h3>3. മൊബൈൽ ഫോൺ ക്യാമറ ബന്ധിപ്പിക്കൽ (GitHub Pages)</h3>
                 <ol>
                     <li>ഈ സൈറ്റ് <b>https</b> ലിങ്കിൽ (ഉദാ: GitHub Pages) തുറക്കണം. കമ്പ്യൂട്ടറിൽ നിന്ന് ഫയൽ നേരിട്ട് തുറന്നാൽ QR കോഡ് ഫോണിൽ പ്രവർത്തിക്കില്ല.</li>
                     <li>PC-യിൽ <b>Connect Mobile Camera</b> അമർത്തുക. QR കോഡും 6 അക്ഷര PIN-ഉം കാണാം.</li>
@@ -174,31 +203,19 @@
                     <li>ഫോണിലെ വെളുത്ത ബട്ടണോ PC-യിലെ <b>Capture Full-Res Photo</b> ബട്ടണോ അമർത്തുക. ഫോട്ടോ PC-യിൽ എത്തും.</li>
                     <li>അടുത്ത പേജിന് വീണ്ടും <b>Connect Mobile Camera</b> തുറന്ന് Capture അമർത്തിയാൽ മതി; PIN വീണ്ടും വേണ്ട.</li>
                 </ol>
-                <p class="note">GitHub Pages/PeerJS രീതിക്ക് ഇന്റർനെറ്റ് ആവശ്യമായേക്കാം. <b>Same Wi-Fi / LAN / USB Tethering</b> രീതിയിൽ ഫോട്ടോ നേരിട്ട് PC-യിലേക്ക് local network വഴി പോകും; ഇത് offline/local scanning-ന് ശുപാർശ ചെയ്യുന്നു.</p>
+                <p class="note">ഇത് GitHub Pages-ൽ server installation ഇല്ലാതെ പ്രവർത്തിക്കാനാണ് രൂപകൽപ്പന ചെയ്തത്. Phone ↔ PC connection ആരംഭിക്കാൻ PeerJS public signaling service ഉപയോഗിക്കുന്നു; സാധ്യമായാൽ WebRTC direct peer-to-peer connection ആയിരിക്കും. ചില restricted networks-ൽ relay / connection failure ഉണ്ടാകാം. ഒരേ Wi-Fi അല്ലെങ്കിൽ mobile hotspot സാധാരണയായി ഏറ്റവും നല്ലത്.</p>
             </section>
 
             <section>
-                <h3>3A. Same Wi-Fi / LAN / USB Cable രീതി — ശുപാർശ</h3>
-                <p><b>ഇതാണ് ഏറ്റവും വേഗവും സ്വകാര്യവുമായ local camera connection.</b> Phone-ും PC-യും ഒരേ local network-ൽ ആയാൽ photo internet/cloud വഴി പോകാതെ PC-യിലെ ProScan server-ലേക്ക് നേരിട്ട് എത്തും.</p>
-                <h4>Wi-Fi / LAN</h4>
+                <h3>3A. ഒരേ Wi-Fi രീതി (എളുപ്പം, ശുപാർശ)</h3>
                 <ol>
                     <li>ZIP ഫയൽ ഒരു ഫോൾഡറിലേക്ക് <b>Extract All</b> ചെയ്യുക.</li>
-                    <li><b>start-proscan.bat</b> ഡബിൾ ക്ലിക്ക് ചെയ്യുക. PC-യിൽ Python ഇല്ലെങ്കിൽ installer വഴി Python 3 ഉപയോഗിക്കുക.</li>
+                    <li><b>start-proscan.bat</b> ഡബിൾ ക്ലിക്ക് ചെയ്യുക. PC-യിൽ Python ഇല്ലെങ്കിൽ ആദ്യതവണ python.org-ൽ നിന്ന് തനിയെ ഡൗൺലോഡ് ചെയ്ത് ഇതേ ഫോൾഡറിൽ സജ്ജമാക്കും (ഇന്റർനെറ്റ് വേണം).</li>
                     <li>Windows Firewall ചോദിച്ചാൽ Private നെറ്റ്‌വർക്കിൽ <b>Allow</b> നൽകുക. കറുത്ത ജനൽ അടയ്ക്കരുത്.</li>
                     <li>തുറക്കുന്ന പേജിൽ <b>Connect Mobile Camera</b> അമർത്തി QR ഫോണിൽ സ്കാൻ ചെയ്യുക.</li>
                     <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ഫോട്ടോ PC-യിൽ തനിയെ വരും.</li>
                 </ol>
-                <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും.</p>
-                <h4>USB cable വഴി</h4>
-                <ol>
-                    <li>Android phone USB cable ഉപയോഗിച്ച് PC-യിലേക്ക് connect ചെയ്യുക.</li>
-                    <li>Phone Settings → <b>Hotspot &amp; Tethering → USB Tethering</b> ON ചെയ്യുക.</li>
-                    <li>PC-യിൽ പുതിയ network connection ലഭിച്ച ശേഷം <b>start-proscan.bat</b> വീണ്ടും run/restart ചെയ്യുക.</li>
-                    <li>ProScan-ൽ <b>Connect Mobile Camera</b> തുറക്കുക. കാണിക്കുന്ന <b>http://PC-IP:PORT/phone</b> address phone Chrome-ൽ തുറക്കുക, അല്ലെങ്കിൽ QR scan ചെയ്യുക.</li>
-                    <li>PIN auto-filled ആയിരിക്കും; <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ചിത്രം PC-യിലെ scanner-ൽ എത്തും.</li>
-                </ol>
-                <p class="note"><b>ശ്രദ്ധിക്കുക:</b> USB cable വഴി phone camera-യെ browser-ൽ നേരിട്ട് USB webcam ആയി വായിക്കുന്നതിന് device/OS support വേണം. ProScan-ന്റെ USB method <b>USB Tethering = local LAN</b> ആണ്; അതുകൊണ്ട് Android/iPhone-ൽ driver/webcam compatibility പ്രശ്നങ്ങൾ ഒഴിവാക്കാം.</p>
-                <p class="note">PC firewall ചോദിച്ചാൽ <b>Private network → Allow</b> നൽകുക. Wi-Fi router client-isolation ഉപയോഗിക്കുന്നുണ്ടെങ്കിൽ USB Tethering അല്ലെങ്കിൽ phone hotspot ഉപയോഗിക്കുക.</p>
+                <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും. PC-യിൽ പേജിന്റെ ലൈബ്രറികൾ ലോഡ് ചെയ്യാൻ ഇന്റർനെറ്റ് വേണം.</p>
                 <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: <b>allow-firewall.bat</b> ഒരിക്കൽ ഓടിക്കുക (admin അനുമതി വേണം); QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
             </section>
 
@@ -271,7 +288,19 @@
             </section>
 
             <section>
-                <h3>9. സ്വകാര്യത</h3>
+                <h3>9. GitHub Pages-ൽ സൗജന്യമായി deploy ചെയ്യുന്നത്</h3>
+                <ol>
+                    <li>ഈ project-ിലെ <b>index.html</b>, <b>script.js</b>, <b>style.css</b> files GitHub repository-യുടെ root-ലേക്ക് upload ചെയ്യുക.</li>
+                    <li>Repository → <b>Settings → Pages</b> → <b>Deploy from a branch</b> തിരഞ്ഞെടുക്കുക.</li>
+                    <li>Branch = <b>main</b>, Folder = <b>/(root)</b> → Save.</li>
+                    <li>കിട്ടുന്ന <b>https://username.github.io/repository/</b> URL Chrome / Edge-ൽ തുറക്കുക.</li>
+                    <li>Phone connection ഉപയോഗിക്കുമ്പോൾ PC-ലും phone-ലും ഇതേ HTTPS site തുറക്കുക.</li>
+                </ol>
+                <p><b>GitHub Pages-ന് server.py ആവശ്യമില്ല.</b> server.py, start-proscan.bat എന്നിവ optional local/offline LAN method-നായി മാത്രം project-ൽ നൽകിയിരിക്കുന്നു.</p>
+            </section>
+
+            <section>
+                <h3>10. സ്വകാര്യത</h3>
                 <ul>
                     <li>ചിത്രം പ്രോസസ്സ് ചെയ്യുന്നതും PDF ഉണ്ടാക്കുന്നതും നിങ്ങളുടെ ബ്രൗസറിൽ തന്നെയാണ്.</li>
                     <li>മൊബൈൽ ബന്ധം WebRTC (എൻക്രിപ്റ്റ് ചെയ്തത്) ആണ്. ബന്ധം തുടങ്ങാൻ പൊതു സെർവർ വേണം; നേരിട്ട് ബന്ധം സാധ്യമല്ലെങ്കിൽ ഡാറ്റ ഒരു റിലേ സെർവർ വഴി പോകാം.</li>
@@ -286,7 +315,7 @@
     <div id="connectModal" class="modal-backdrop">
         <div class="modal">
             <h3>Connect Mobile Phone Camera</h3>
-            <p id="modalHint">Same Wi-Fi / LAN / USB-Tethering: scan the QR code, or open the shown <strong>PC IP address</strong> on your phone. The phone camera sends photos directly to this PC.</p>
+            <p id="modalHint">Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
             <div id="qrcode"></div>
             <div id="lanAddresses"></div>
             <div class="pin-display" id="pcPinDisplay">------</div>
