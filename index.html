@@ -3,351 +3,117 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Crisp Document & Map Scanner</title>
-    <style>
-        body { font-family: sans-serif; margin: 20px; background: #f4f4f9; text-align: center; }
-        .controls { margin: 15px auto; max-width: 720px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        button, input[type="file"] { padding: 10px 15px; font-size: 14px; cursor: pointer; border-radius: 5px; border: 1px solid #ccc; background: #fff; }
-        button.primary { background: #007bff; color: white; border: none; font-weight: bold; }
-        button.crisp { background: #198754; color: white; border: none; font-weight: bold; }
-        button:disabled { background: #ccc; cursor: not-allowed; }
-        .slider-box { display: flex; flex-direction: column; font-size: 12px; text-align: left; }
-        canvas { max-width: 100%; border: 1px solid #333; margin-top: 10px; touch-action: none; background: #fff; }
-        .canvas-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
-        .legend { font-size: 13px; color: #444; margin-top: 5px; }
-        .dot-red { display: inline-block; width: 10px; height: 10px; background: red; border-radius: 50%; }
-        .dot-blue { display: inline-block; width: 10px; height: 10px; background: #0066ff; border-radius: 50%; }
-        #status { font-weight: bold; color: #d9534f; }
-        #status.ready { color: #198754; }
-    </style>
+    <title>ProScan Studio — Document & Map Scanner</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- PeerJS for P2P Local Wi-Fi Camera Sync -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <!-- QRCode Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- jsPDF for Direct PDF Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 
-    <h2>Smart Crisp Document & Map Scanner</h2>
-    <p id="status">Loading OpenCV engine... You can still select your photo now.</p>
-
-    <div class="controls">
-        <input type="file" id="imageInput" accept="image/*">
-        
-        <div class="slider-box">
-            <label for="contrastSlider">Line Darkness / Crispness: <span id="contrastVal">1.8</span></label>
-            <input type="range" id="contrastSlider" min="1.1" max="3.0" step="0.1" value="1.8">
+    <header>
+        <div class="brand">
+            <span>ProScan Studio</span>
+            <span id="cvStatus" class="badge">Loading Engine...</span>
         </div>
+        <div class="mode-tabs">
+            <button id="tabDesktop" class="tab-btn active">PC / Laptop Studio</button>
+            <button id="tabMobile" class="tab-btn">Mobile Camera Mode</button>
+        </div>
+    </header>
 
-        <button id="crispScanBtn" class="crisp" disabled>Smart Crisp Lines (Best for Maps)</button>
-        <button id="bwScanBtn" class="primary" disabled>High Contrast B&W</button>
-        <button id="downloadBtn" disabled>Download PNG</button>
-    </div>
+    <!-- DESKTOP / LAPTOP STUDIO VIEW -->
+    <div id="desktopView">
+        <div class="toolbar">
+            <label class="btn">
+                Upload File
+                <input type="file" id="imageInput" accept="image/*" style="display:none;">
+            </label>
 
-    <div class="canvas-container">
-        <div>
-            <h4>1. Adjust Corners & Edges</h4>
-            <div class="legend">
-                <span class="dot-red"></span> Corner (Angle) &nbsp;|&nbsp; 
-                <span class="dot-blue"></span> Edge Center (Parallel Move)
+            <button id="openPhoneLinkBtn" class="btn primary">Connect Mobile Camera</button>
+
+            <div class="control-group">
+                <span>Crispness:</span>
+                <input type="range" id="contrastSlider" min="1.1" max="3.0" step="0.1" value="1.8">
+                <span id="contrastVal">1.8</span>
             </div>
-            <canvas id="inputCanvas"></canvas>
+
+            <button id="crispScanBtn" class="btn success" disabled>Smart Crisp Scan</button>
+            <button id="bwScanBtn" class="btn" disabled>High Contrast B&W</button>
+            <button id="downloadPngBtn" class="btn" disabled>Save PNG</button>
+            <button id="downloadPdfBtn" class="btn" disabled>Save PDF</button>
         </div>
-        <div>
-            <h4>2. Crisp Scanned Output</h4>
-            <div class="legend">&nbsp;</div>
-            <canvas id="outputCanvas"></canvas>
+
+        <div class="workspace">
+            <div class="pane">
+                <div class="pane-header">
+                    <span><strong>1. Document Framing</strong> (Red: Corner | Blue: Parallel Edge)</span>
+                    <span id="imgDimText">No image</span>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="inputCanvas"></canvas>
+                    <canvas id="loupeCanvas" width="120" height="120"></canvas>
+                </div>
+            </div>
+
+            <div class="pane">
+                <div class="pane-header">
+                    <span><strong>2. Scanned Result</strong></span>
+                    <span id="scanStatusText">Ready</span>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="outputCanvas"></canvas>
+                </div>
+            </div>
         </div>
     </div>
 
-    <script>
-        let cvReady = false;
-        let imageLoaded = false;
-        let imgElement = new Image();
-        let lastMode = 'crisp';
+    <!-- MOBILE CAMERA TRANSMITTER VIEW -->
+    <div id="mobileView">
+        <h3>Mobile Wireless Scanner Camera</h3>
+        <p class="mobile-hint">
+            Enter the 4-character PIN shown on your Laptop/PC screen (same Wi-Fi).
+        </p>
 
-        const statusEl = document.getElementById('status');
-        const inputCanvas = document.getElementById('inputCanvas');
-        const outputCanvas = document.getElementById('outputCanvas');
-        const ctx = inputCanvas.getContext('2d');
-        const contrastSlider = document.getElementById('contrastSlider');
-        const contrastVal = document.getElementById('contrastVal');
+        <div class="pin-input-box">
+            <input type="text" id="mobilePinInput" maxlength="4" placeholder="PIN">
+            <button id="mobileConnectBtn" class="btn primary">Connect</button>
+        </div>
+        <p id="mobileConnStatus" class="mobile-status">Not connected</p>
+
+        <video id="mobileVideo" autoplay playsinline></video>
         
-        let points = [];
-        let dragState = null; // { type: 'corner' | 'edge', index: number, lastPos: {x, y} }
-        let scale = 1;
+        <div class="mobile-controls">
+            <button id="switchCamBtn" class="btn">Switch Camera</button>
+            <button id="mobileShutterBtn" class="shutter-btn" title="Capture & Send to PC"></button>
+        </div>
+        <p class="mobile-subhint">Tap white button or click Capture on PC</p>
+    </div>
 
-        function checkEnableButtons() {
-            if (cvReady && imageLoaded) {
-                document.getElementById('crispScanBtn').disabled = false;
-                document.getElementById('bwScanBtn').disabled = false;
-            }
-        }
+    <!-- MODAL FOR PC QR & REMOTE SHUTTER -->
+    <div id="connectModal" class="modal-backdrop">
+        <div class="modal">
+            <h3>Connect Mobile Phone Camera</h3>
+            <p>Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
+            <div id="qrcode"></div>
+            <div class="pin-display" id="pcPinDisplay">----</div>
+            <p id="pcConnStatus" class="pc-conn-status">Waiting for phone connection...</p>
 
-        function markCvReady() {
-            if (cvReady) return;
-            cvReady = true;
-            statusEl.innerText = "Engine Ready! Select a photo or click Scan.";
-            statusEl.classList.add('ready');
-            checkEnableButtons();
-        }
+            <div class="live-feed-box" id="liveFeedBox">
+                <img id="remotePreviewImg" alt="Live Phone Feed">
+                <div class="remote-capture-wrap">
+                    <button id="remoteCaptureBtn" class="btn success">Capture Full-Res Photo</button>
+                </div>
+            </div>
 
-        var Module = {
-            onRuntimeInitialized: function() {
-                markCvReady();
-            }
-        };
+            <button id="closeModalBtn" class="btn close-modal-btn">Close / Hide Window</button>
+        </div>
+    </div>
 
-        const checkCvInterval = setInterval(() => {
-            if (typeof cv !== 'undefined' && cv.Mat) {
-                markCvReady();
-                clearInterval(checkCvInterval);
-            }
-        }, 300);
-
-        contrastSlider.addEventListener('input', () => {
-            contrastVal.innerText = contrastSlider.value;
-            if (!document.getElementById('crispScanBtn').disabled) {
-                processDocument(lastMode);
-            }
-        });
-
-        document.getElementById('imageInput').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                imgElement.onload = () => {
-                    imageLoaded = true;
-                    setupCanvas();
-                    checkEnableButtons();
-                };
-                imgElement.src = event.target.result;
-            };
-            reader.readAsDataURL(file);
-        });
-
-        function setupCanvas() {
-            const maxWidth = 500;
-            scale = imgElement.width > maxWidth ? maxWidth / imgElement.width : 1;
-            inputCanvas.width = imgElement.width * scale;
-            inputCanvas.height = imgElement.height * scale;
-
-            const w = inputCanvas.width;
-            const h = inputCanvas.height;
-            const pad = 30;
-
-            points = [
-                { x: pad, y: pad },         // 0: Top-Left
-                { x: w - pad, y: pad },     // 1: Top-Right
-                { x: w - pad, y: h - pad }, // 2: Bottom-Right
-                { x: pad, y: h - pad }      // 3: Bottom-Left
-            ];
-            drawOverlay();
-        }
-
-        function getEdgeMidpoints() {
-            return [
-                { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 }, // Top edge (0-1)
-                { x: (points[1].x + points[2].x) / 2, y: (points[1].y + points[2].y) / 2 }, // Right edge (1-2)
-                { x: (points[2].x + points[3].x) / 2, y: (points[2].y + points[3].y) / 2 }, // Bottom edge (2-3)
-                { x: (points[3].x + points[0].x) / 2, y: (points[3].y + points[0].y) / 2 }  // Left edge (3-0)
-            ];
-        }
-
-        function drawOverlay() {
-            ctx.clearRect(0, 0, inputCanvas.width, inputCanvas.height);
-            ctx.drawImage(imgElement, 0, 0, inputCanvas.width, inputCanvas.height);
-
-            // Draw bounding lines
-            ctx.strokeStyle = '#00e600';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(points[0].x, points[0].y);
-            for (let i = 1; i < 4; i++) ctx.lineTo(points[i].x, points[i].y);
-            ctx.closePath();
-            ctx.stroke();
-
-            // Draw Blue Edge Midpoint Handles (For Parallel Shift)
-            const midpoints = getEdgeMidpoints();
-            midpoints.forEach(m => {
-                ctx.fillStyle = 'rgba(0, 102, 255, 0.85)';
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-            });
-
-            // Draw Red Corner Handles (For Angle / Vertex Adjust)
-            points.forEach(p => {
-                ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-            });
-        }
-
-        function getPointerPos(e) {
-            const rect = inputCanvas.getBoundingClientRect();
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            return { x: clientX - rect.left, y: clientY - rect.top };
-        }
-
-        function handleStart(e) {
-            const pos = getPointerPos(e);
-            
-            // 1. Check corners first (priority)
-            for (let i = 0; i < 4; i++) {
-                if (Math.hypot(points[i].x - pos.x, points[i].y - pos.y) < 18) {
-                    dragState = { type: 'corner', index: i, lastPos: pos };
-                    return;
-                }
-            }
-
-            // 2. Check edge midpoints for parallel translation
-            const midpoints = getEdgeMidpoints();
-            for (let i = 0; i < 4; i++) {
-                if (Math.hypot(midpoints[i].x - pos.x, midpoints[i].y - pos.y) < 18) {
-                    dragState = { type: 'edge', index: i, lastPos: pos };
-                    return;
-                }
-            }
-        }
-
-        function clamp(val, min, max) {
-            return Math.max(min, Math.min(max, val));
-        }
-
-        function handleMove(e) {
-            if (!dragState) return;
-            e.preventDefault();
-            const pos = getPointerPos(e);
-
-            if (dragState.type === 'corner') {
-                points[dragState.index] = {
-                    x: clamp(pos.x, 0, inputCanvas.width),
-                    y: clamp(pos.y, 0, inputCanvas.height)
-                };
-            } else if (dragState.type === 'edge') {
-                const idx1 = dragState.index;
-                const idx2 = (dragState.index + 1) % 4;
-
-                let dx = pos.x - dragState.lastPos.x;
-                let dy = pos.y - dragState.lastPos.y;
-
-                // Keep both endpoints within canvas boundaries so the line stays strictly parallel
-                const minX = Math.min(points[idx1].x, points[idx2].x);
-                const maxX = Math.max(points[idx1].x, points[idx2].x);
-                const minY = Math.min(points[idx1].y, points[idx2].y);
-                const maxY = Math.max(points[idx1].y, points[idx2].y);
-
-                dx = clamp(dx, -minX, inputCanvas.width - maxX);
-                dy = clamp(dy, -minY, inputCanvas.height - maxY);
-
-                points[idx1].x += dx;
-                points[idx1].y += dy;
-                points[idx2].x += dx;
-                points[idx2].y += dy;
-
-                dragState.lastPos = pos;
-            }
-            drawOverlay();
-        }
-
-        function handleEnd() { dragState = null; }
-
-        inputCanvas.addEventListener('mousedown', handleStart);
-        inputCanvas.addEventListener('mousemove', handleMove);
-        window.addEventListener('mouseup', handleEnd);
-        inputCanvas.addEventListener('touchstart', handleStart, { passive: false });
-        inputCanvas.addEventListener('touchmove', handleMove, { passive: false });
-        window.addEventListener('touchend', handleEnd);
-
-        function processDocument(mode) {
-            if (!cvReady) {
-                alert("OpenCV engine is still loading, please wait 2 seconds and try again.");
-                return;
-            }
-            lastMode = mode;
-            let tempCanvas = document.createElement('canvas');
-            tempCanvas.width = imgElement.width;
-            tempCanvas.height = imgElement.height;
-            tempCanvas.getContext('2d').drawImage(imgElement, 0, 0);
-            
-            let src = cv.imread(tempCanvas);
-            
-            let srcCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
-                points[0].x / scale, points[0].y / scale,
-                points[1].x / scale, points[1].y / scale,
-                points[2].x / scale, points[2].y / scale,
-                points[3].x / scale, points[3].y / scale
-            ]);
-
-            const widthTop = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / scale;
-            const widthBottom = Math.hypot(points[2].x - points[3].x, points[2].y - points[3].y) / scale;
-            const maxWidth = Math.max(widthTop, widthBottom);
-
-            const heightLeft = Math.hypot(points[3].x - points[0].x, points[3].y - points[0].y) / scale;
-            const heightRight = Math.hypot(points[2].x - points[1].x, points[2].y - points[1].y) / scale;
-            const maxHeight = Math.max(heightLeft, heightRight);
-
-            let dstCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
-                0, 0,
-                maxWidth, 0,
-                maxWidth, maxHeight,
-                0, maxHeight
-            ]);
-
-            let M = cv.getPerspectiveTransform(srcCoords, dstCoords);
-            let warped = new cv.Mat();
-            cv.warpPerspective(src, warped, M, new cv.Size(maxWidth, maxHeight), cv.INTER_CUBIC);
-
-            let gray = new cv.Mat();
-            cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
-
-            let bg = new cv.Mat();
-            let kSize = Math.max(31, Math.floor(Math.min(maxWidth, maxHeight) / 15) | 1);
-            cv.GaussianBlur(gray, bg, new cv.Size(kSize, kSize), 0);
-
-            let normalized = new cv.Mat();
-            cv.divide(gray, bg, normalized, 255.0);
-
-            let finalOutput = new cv.Mat();
-
-            if (mode === 'crisp') {
-                let blurred = new cv.Mat();
-                let sharpened = new cv.Mat();
-                cv.GaussianBlur(normalized, blurred, new cv.Size(0, 0), 1.5);
-                cv.addWeighted(normalized, 1.6, blurred, -0.6, 0, sharpened);
-
-                let alpha = parseFloat(contrastSlider.value);
-                let beta = 255 * (1 - alpha) + 15;
-                sharpened.convertTo(finalOutput, -1, alpha, beta);
-
-                blurred.delete();
-                sharpened.delete();
-            } else {
-                cv.threshold(normalized, finalOutput, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-            }
-
-            cv.imshow('outputCanvas', finalOutput);
-            document.getElementById('downloadBtn').disabled = false;
-
-            src.delete(); srcCoords.delete(); dstCoords.delete(); M.delete();
-            warped.delete(); gray.delete(); bg.delete(); normalized.delete(); finalOutput.delete();
-        }
-
-        document.getElementById('crispScanBtn').addEventListener('click', () => processDocument('crisp'));
-        document.getElementById('bwScanBtn').addEventListener('click', () => processDocument('bw'));
-
-        document.getElementById('downloadBtn').addEventListener('click', () => {
-            const link = document.createElement('a');
-            link.download = 'crisp-scanned-map.png';
-            link.href = outputCanvas.toDataURL('image/png');
-            link.click();
-        });
-    </script>
-    <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.min.js" onerror="statusEl.innerText='Failed to load OpenCV. Check internet connection.';"></script>
+    <script src="script.js"></script>
+    <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.min.js"></script>
 </body>
 </html>
