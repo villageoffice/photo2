@@ -30,7 +30,7 @@ function markCvReady() {
     cvStatus.innerText = "Engine Ready";
     cvStatus.classList.add('ready');
     checkEnableButtons();
-    if (imageLoaded) autoDetectCorners();
+    if (imageLoaded) autoProcess();
 }
 
 var Module = { onRuntimeInitialized: markCvReady };
@@ -58,174 +58,149 @@ function switchMode(mode) {
         v.view.style.display = name === mode ? v.display : 'none';
         v.tab.classList.toggle('active', name === mode);
     });
-    if (mode === 'mobile') startMobileCamera();
-    else stopMobileCamera();
+    if (mode === 'mobile') startPhoneLink();
 }
 
 Object.keys(views).forEach(name => views[name].tab.addEventListener('click', () => switchMode(name)));
+$('tabDesktop').addEventListener('click', () => { if (!pcLink) startPcLink(); });
 
-// --- PEERJS WI-FI CAMERA LINK (PC SIDE) ---
+// --- AUTOMATIC PHONE LINK ---
+// One QR scan pairs the phone with this PC and both remember it.
+// Photos go directly (WebRTC) when the network allows it, otherwise through the
+// ntfy.sh internet relay, encrypted with a key that only these two devices hold.
+const RELAY = 'https://ntfy.sh';
+const RELAY_LIMIT = 1900000; // ntfy.sh free attachment limit is 2 MB
+const isPhone = window.matchMedia('(pointer: coarse)').matches;
+
+const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } }
+};
+
+const toB64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const randomId = () => toB64(crypto.getRandomValues(new Uint8Array(16)));
+const validKey = (k) => /^[A-Za-z0-9_-]{22}$/.test(k || '');
+
+async function makeLink(key) {
+    const raw = fromB64(key);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+    const topic = 'ps' + Array.from(hash.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+    const aes = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return { key, topic, aes };
+}
+
+async function seal(link, blob) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, link.aes, await blob.arrayBuffer());
+    return new Blob([iv, data]);
+}
+
+async function unseal(link, buffer) {
+    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buffer.slice(0, 12) }, link.aes, buffer.slice(12));
+    return new Blob([data], { type: 'image/jpeg' });
+}
+
+// --- PC SIDE ---
+let pcLink = null;
 let pcPeer = null;
-let pcConn = null;
-let generatedPin = '';
+let relaySource = null;
+let seenIds = [];
+try { seenIds = JSON.parse(store.get('proscan-seen')) || []; } catch (e) { seenIds = []; }
 
 function setPcStatus(text, ok) {
     const el = $('pcConnStatus');
     el.innerText = text;
     el.classList.toggle('ok', !!ok);
+    $('linkState').innerText = ok ? '● Phone link ready' : '';
 }
 
-$('openPhoneLinkBtn').addEventListener('click', async () => {
-    $('connectModal').style.display = 'flex';
-    await lanReady;
-    if (lanInfo) showLanLink();
-    else if (!pcPeer) initPcPeer();
-});
-
-// --- SAME WI-FI / LAN LINK (when the page is opened through server.py) ---
-let lanInfo = null;
-const lanHeaders = { 'X-ProScan': '1' };
-
-async function detectLanServer() {
-    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
-    try {
-        const res = await fetch('/api/info', { headers: lanHeaders });
-        if (!res.ok) return;
-        lanInfo = await res.json();
-        pollLanPhotos();
-    } catch (err) { /* ordinary web server: use the internet link instead */ }
-}
-const lanReady = detectLanServer();
-
-function showLanLink(index = 0) {
-    const { urls, code } = lanInfo;
-    $('qrcode').innerHTML = '';
-    $('lanAddresses').innerHTML = '';
-    $('pcPinDisplay').innerText = code;
-    if (!urls.length) return setPcStatus("No network found. Connect this PC to Wi-Fi and reopen.");
-
-    $('modalHint').innerText = "ഫോണും PC-യും ഒരേ Wi-Fi-ൽ ആക്കി ഈ QR കോഡ് സ്കാൻ ചെയ്യുക:";
-    if (typeof QRCode !== 'undefined') {
-        new QRCode($('qrcode'), { text: `${urls[index]}?k=${code}`, width: 180, height: 180 });
-    }
-    urls.forEach((url, i) => { // PCs with several adapters have several addresses
-        const b = document.createElement('button');
-        b.className = 'btn' + (i === index ? ' primary' : '');
-        b.innerText = url;
-        b.addEventListener('click', () => showLanLink(i));
-        $('lanAddresses').appendChild(b);
-    });
-    setPcStatus("Waiting for photo from phone...");
+function firstTime(id) {
+    if (seenIds.includes(id)) return false;
+    seenIds = [...seenIds, id].slice(-60);
+    store.set('proscan-seen', JSON.stringify(seenIds));
+    return true;
 }
 
-async function pollLanPhotos() {
-    try {
-        const res = await fetch('/api/next', { headers: lanHeaders });
-        if (res.status === 200) {
-            const reader = new FileReader();
-            reader.onload = () => {
-                loadPhotoIntoCanvas(reader.result);
-                $('connectModal').style.display = 'none';
-                switchMode('desktop');
-            };
-            reader.readAsDataURL(await res.blob());
-        }
-    } catch (err) {
-        setPcStatus("server.py stopped. Start it again and reload this page.");
-    }
-    setTimeout(pollLanPhotos, 1500);
-}
-
-$('closeModalBtn').addEventListener('click', () => {
+function photoArrived(blob) {
     $('connectModal').style.display = 'none';
-});
-
-function randomPin() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const values = crypto.getRandomValues(new Uint32Array(PIN_LENGTH));
-    return Array.from(values, v => chars[v % chars.length]).join('');
+    receivePhoto(blob);
+    setPcStatus("Photo received.", true);
 }
 
-function initPcPeer() {
-    if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
-        return setPcStatus("Could not load connection library. Check internet and reload.");
+async function startPcLink(newCode) {
+    if (!window.isSecureContext || location.protocol === 'file:') {
+        return setPcStatus("Open this app from its https website link to connect a phone.");
     }
-    generatedPin = randomPin();
-    $('pcPinDisplay').innerText = generatedPin;
+    let key = newCode ? null : store.get('proscan-pc-key');
+    if (!validKey(key)) key = randomId();
+    store.set('proscan-pc-key', key);
+    pcLink = await makeLink(key);
 
+    const url = `${location.origin}${location.pathname}#link=${key}`;
     $('qrcode').innerHTML = '';
-    if (location.protocol === 'file:') {
-        setPcStatus("Open this site from an https link to use the phone camera.");
-    } else {
-        const joinUrl = `${location.origin}${location.pathname}?pin=${generatedPin}`;
-        new QRCode($('qrcode'), { text: joinUrl, width: 150, height: 150 });
-        setPcStatus("Preparing connection...");
-    }
+    if (typeof QRCode !== 'undefined') new QRCode($('qrcode'), { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+    else setPcStatus("QR library did not load. Check internet and reload.");
 
-    const peer = new Peer('proscan-' + generatedPin);
+    listenRelay();
+    listenDirect();
+}
+
+function listenRelay() {
+    if (relaySource) relaySource.close();
+    const link = pcLink;
+    setPcStatus("Connecting...");
+    relaySource = new EventSource(`${RELAY}/${link.topic}/sse?since=10m`);
+    relaySource.onopen = () => setPcStatus("Ready. Scan the QR code with your phone.", true);
+    relaySource.onerror = () => setPcStatus("Reconnecting... check the internet connection.");
+    relaySource.onmessage = async (event) => {
+        try {
+            const msg = JSON.parse(event.data);
+            const url = msg.attachment && msg.attachment.url;
+            if (!url || !url.startsWith(RELAY + '/file/') || !firstTime(msg.id)) return;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(res.status);
+            const photo = await unseal(link, await res.arrayBuffer());
+            if (link !== pcLink) return;
+            photoArrived(photo);
+            fetch(`${RELAY}/${link.topic}ack`, { method: 'POST', body: msg.id }).catch(() => {});
+        } catch (err) {
+            console.error(err);
+            setPcStatus("A photo could not be received. Send it again.");
+        }
+    };
+}
+
+function listenDirect() {
+    if (pcPeer) pcPeer.destroy();
+    pcPeer = null;
+    if (typeof Peer === 'undefined') return; // the relay still works
+    const peer = new Peer(pcLink.topic);
     pcPeer = peer;
-    peer.on('open', () => {
-        if (!pcConn) setPcStatus("Ready! Scan QR or enter PIN on phone.");
-    });
-    peer.on('error', (err) => {
-        if (err.type === 'unavailable-id') { // PIN already in use: make a new one
-            peer.destroy();
-            initPcPeer();
-            return;
-        }
-        setPcStatus(`Connection error (${err.type}). Close and open this window again.`);
-        if (peer.destroyed || !pcConn) { peer.destroy(); pcPeer = null; }
-    });
-    peer.on('disconnected', () => {
-        if (!peer.destroyed) peer.reconnect();
-    });
+    peer.on('error', (err) => console.warn('Direct link:', err.type));
+    peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 5000));
     peer.on('connection', (conn) => {
-        if (pcConn && pcConn.open) { // only one phone at a time
-            conn.on('open', () => conn.close());
-            return;
-        }
-        pcConn = conn;
-        conn.on('open', () => {
-            setPcStatus("Phone Connected! Live feed active.", true);
-            $('liveFeedBox').style.display = 'block';
-        });
-        conn.on('data', (data) => {
-            if (!data || typeof data.image !== 'string' || !data.image.startsWith('data:image/')) return;
-            if (data.type === 'preview') {
-                $('remotePreviewImg').src = data.image;
-            } else if (data.type === 'full_photo') {
-                conn.send({ type: 'received' });
-                setPcStatus("Phone Connected! Photo received.", true);
-                switchMode('desktop');
-                $('connectModal').style.display = 'none';
-                loadPhotoIntoCanvas(data.image);
-            }
-        });
-        conn.on('close', () => {
-            if (pcConn !== conn) return;
-            pcConn = null;
-            $('liveFeedBox').style.display = 'none';
-            setPcStatus("Phone disconnected. Scan QR or enter PIN again.");
+        conn.on('data', async (data) => {
+            if (!data || data.type !== 'photo' || typeof data.image !== 'string' || !data.image.startsWith('data:image/')) return;
+            conn.send({ type: 'received', id: data.id });
+            if (firstTime(data.id)) photoArrived(await (await fetch(data.image)).blob());
         });
     });
 }
 
-$('remoteCaptureBtn').addEventListener('click', () => {
-    if (pcConn && pcConn.open) {
-        setPcStatus("Capturing full-resolution photo...", true);
-        pcConn.send({ type: 'trigger_capture' });
-    }
+$('openPhoneLinkBtn').addEventListener('click', () => { $('connectModal').style.display = 'flex'; });
+$('closeModalBtn').addEventListener('click', () => { $('connectModal').style.display = 'none'; });
+$('newCodeBtn').addEventListener('click', () => {
+    if (confirm("Create a new code? Previously connected phones must scan again.")) startPcLink(true);
 });
 
-// --- PEERJS WI-FI CAMERA LINK (MOBILE SIDE) ---
-let mobilePeer = null;
-let mobileConn = null;
-let currentStream = null;
-let useFrontCam = false;
-let previewTimer = null;
-let sendingUntil = 0;
-let cameraRequest = 0;
-let wakeLock = null;
+// --- PHONE SIDE ---
+let phoneLink = null;
+let scannedKey = null; // used when the browser cannot store the key
+let phonePeer = null;
+let phoneConn = null;
+const ackWaiters = new Map();
+let sendChain = Promise.resolve();
 
 function setMobileStatus(text, ok) {
     const el = $('mobileConnStatus');
@@ -233,138 +208,129 @@ function setMobileStatus(text, ok) {
     el.classList.toggle('ok', !!ok);
 }
 
-function stopMobileCamera() {
-    cameraRequest++;
-    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
-    currentStream = null;
-    $('mobileVideo').srcObject = null;
-    if (wakeLock) wakeLock.release().catch(() => {});
-    wakeLock = null;
-}
-
-async function startMobileCamera() {
-    stopMobileCamera();
-    const request = cameraRequest;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return setMobileStatus("Camera not available. Use an HTTPS link in Chrome / Safari.");
-    }
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-                facingMode: useFrontCam ? 'user' : 'environment',
-                width: { ideal: 4032 },
-                height: { ideal: 3024 },
-                aspectRatio: { ideal: 4 / 3 } // 4:3 uses more of the sensor than 16:9
-            },
-            audio: false
+function connectDirect() {
+    if (!phoneLink || typeof Peer === 'undefined') return;
+    if (phonePeer) phonePeer.destroy();
+    const peer = new Peer();
+    phonePeer = peer;
+    peer.on('error', (err) => console.warn('Direct link:', err.type));
+    peer.on('open', () => {
+        const conn = peer.connect(phoneLink.topic, { reliable: true });
+        phoneConn = conn;
+        conn.on('data', (data) => {
+            if (data && data.type === 'received' && ackWaiters.has(data.id)) ackWaiters.get(data.id)();
         });
-        if (request !== cameraRequest) return stream.getTracks().forEach(t => t.stop());
-        currentStream = stream;
-        $('mobileVideo').srcObject = stream;
-        // If the camera supports zoom, start fully zoomed out
-        const track = stream.getVideoTracks()[0];
-        const zoom = track.getCapabilities ? track.getCapabilities().zoom : null;
-        if (zoom) track.applyConstraints({ advanced: [{ zoom: Math.max(zoom.min, Math.min(1, zoom.max)) }] }).catch(() => {});
-        if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
-    } catch (err) {
-        setMobileStatus("Camera access denied. Allow camera permission and use HTTPS.");
+    });
+}
+
+async function startPhoneLink() {
+    const key = scannedKey || store.get('proscan-phone-key');
+    const ready = validKey(key) && window.isSecureContext;
+    $('phoneActions').hidden = !ready;
+    if (!ready) return setMobileStatus("PC-യിൽ ഈ സൈറ്റ് തുറന്ന്, അവിടെ കാണുന്ന QR കോഡ് ഫോൺ ക്യാമറകൊണ്ട് സ്കാൻ ചെയ്യുക.");
+    if (!phoneLink || phoneLink.key !== key) {
+        phoneLink = await makeLink(key);
+        connectDirect();
+    }
+    setMobileStatus("PC-യുമായി ജോടിയായി. ഫോട്ടോ എടുക്കാം.", true);
+}
+
+// Resize a photo to JPEG; step down until it fits within maxBytes
+async function shrinkPhoto(file, maxBytes) {
+    const url = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        for (const [side, quality] of [[4096, 0.92], [3200, 0.85], [2800, 0.8], [2400, 0.78], [2000, 0.75], [1600, 0.7], [1200, 0.65]]) {
+            const k = Math.min(1, side / Math.max(img.width, img.height));
+            canvas.width = Math.round(img.width * k);
+            canvas.height = Math.round(img.height * k);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+            if (blob.size <= maxBytes) return blob;
+        }
+        throw new Error('too large');
+    } finally {
+        URL.revokeObjectURL(url);
     }
 }
 
-$('switchCamBtn').addEventListener('click', () => {
-    useFrontCam = !useFrontCam;
-    startMobileCamera();
+const asDataUrl = (blob) => new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(blob);
 });
 
-function connectToPC() {
-    const pin = $('mobilePinInput').value.trim().toUpperCase();
-    if (pin.length !== PIN_LENGTH) return alert(`Enter ${PIN_LENGTH}-character PIN`);
-    if (typeof Peer === 'undefined') return setMobileStatus("Could not load connection library. Check internet.");
+function waitForAck(id, ms) {
+    return new Promise((resolve) => {
+        const done = (ok) => { clearTimeout(timer); ackWaiters.delete(id); resolve(ok); };
+        const timer = setTimeout(() => done(false), ms);
+        ackWaiters.set(id, () => done(true));
+    });
+}
 
-    if (mobilePeer) mobilePeer.destroy();
-    clearInterval(previewTimer);
-    setMobileStatus("Connecting to PC...");
+async function sendViaRelay(blob) {
+    const res = await fetch(`${RELAY}/${phoneLink.topic}?filename=photo.bin`, { method: 'PUT', body: await seal(phoneLink, blob) });
+    if (res.status === 429 || res.status === 413) throw new Error('limit');
+    if (!res.ok) throw new Error('relay ' + res.status);
+    const id = (await res.json()).id;
+    // wait for the PC to confirm
+    for (let i = 0; i < 8; i++) {
+        await new Promise(r => setTimeout(r, i < 3 ? 2000 : 5000));
+        const poll = await fetch(`${RELAY}/${phoneLink.topic}ack/json?poll=1&since=10m`);
+        if (poll.ok && (await poll.text()).includes(`"message":"${id}"`)) return true;
+    }
+    return false;
+}
 
-    const peer = new Peer();
-    mobilePeer = peer;
-    setTimeout(() => {
-        if (peer === mobilePeer && !(mobileConn && mobileConn.open)) {
-            setMobileStatus("Could not connect. The network may be blocking it. See Help: Same Wi-Fi method.");
+async function sendPhoto(file, label) {
+    setMobileStatus(`${label} അയക്കുന്നു...`);
+    try {
+        if (phoneConn && phoneConn.open) {
+            const id = randomId();
+            const ack = waitForAck(id, 15000);
+            phoneConn.send({ type: 'photo', id, image: await asDataUrl(await shrinkPhoto(file, 8e6)) });
+            if (await ack) return setMobileStatus(`✅ ${label} PC-യിൽ എത്തി.`, true);
         }
-    }, 20000);
-    peer.on('error', (err) => {
-        if (peer !== mobilePeer) return;
-        setMobileStatus(err.type === 'peer-unavailable'
-            ? "PIN not found. Check the PIN on the PC."
-            : `Connection error (${err.type}). Tap Connect again.`);
+        const confirmed = await sendViaRelay(await shrinkPhoto(file, RELAY_LIMIT));
+        setMobileStatus(confirmed ? `✅ ${label} PC-യിൽ എത്തി.` : `${label} അയച്ചു, പക്ഷേ PC സ്ഥിരീകരിച്ചില്ല. PC-യിൽ സൈറ്റ് തുറന്നിട്ടുണ്ടോ എന്ന് നോക്കുക.`, confirmed);
+    } catch (err) {
+        console.error(err);
+        setMobileStatus(err.message === 'limit'
+            ? "ഇന്റർനെറ്റ് റിലേയുടെ സൗജന്യ പരിധി തീർന്നു. കുറച്ച് മണിക്കൂർ കഴിഞ്ഞ് ശ്രമിക്കുക."
+            : "അയക്കാനായില്ല. ഇന്റർനെറ്റ് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+    }
+}
+
+['phoneCamera', 'phoneGallery'].forEach(id => $(id).addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    files.forEach((file, i) => {
+        sendChain = sendChain.then(() => sendPhoto(file, files.length > 1 ? `ഫോട്ടോ ${i + 1}/${files.length}` : 'ഫോട്ടോ'));
     });
-    peer.on('open', () => {
-        if (peer !== mobilePeer || mobileConn?.peer === 'proscan-' + pin && mobileConn.open) return;
-        const conn = peer.connect('proscan-' + pin, { reliable: true });
-        mobileConn = conn;
-        conn.on('open', () => {
-            setMobileStatus("Connected to PC!", true);
-            sendingUntil = 0;
-            startStreamingPreview();
-        });
-        conn.on('data', (data) => {
-            if (data.type === 'trigger_capture') {
-                captureAndSendFullPhoto();
-            } else if (data.type === 'received') {
-                sendingUntil = 0;
-                setMobileStatus("Sent! Ready for next scan.", true);
-            }
-        });
-        conn.on('close', () => {
-            if (conn !== mobileConn) return;
-            clearInterval(previewTimer);
-            setMobileStatus("Disconnected from PC. Tap Connect again.");
-        });
-    });
-}
+}));
 
-$('mobileConnectBtn').addEventListener('click', connectToPC);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && phoneLink && !(phoneConn && phoneConn.open)) connectDirect();
+});
 
-function startStreamingPreview() {
-    clearInterval(previewTimer);
-    const video = $('mobileVideo');
-    const pCanvas = document.createElement('canvas');
-    const pCtx = pCanvas.getContext('2d');
-
-    previewTimer = setInterval(() => {
-        // Pause preview while a full photo is on its way
-        if (!mobileConn || !mobileConn.open || video.videoWidth === 0 || Date.now() < sendingUntil) return;
-        pCanvas.width = 360;
-        pCanvas.height = Math.round((video.videoHeight / video.videoWidth) * 360);
-        pCtx.drawImage(video, 0, 0, pCanvas.width, pCanvas.height);
-        mobileConn.send({ type: 'preview', image: pCanvas.toDataURL('image/jpeg', 0.5) });
-    }, 350);
-}
-
-function captureAndSendFullPhoto() {
-    const video = $('mobileVideo');
-    if (!mobileConn || !mobileConn.open) return setMobileStatus("Not connected. Enter the PIN and tap Connect.");
-    if (video.videoWidth === 0) return setMobileStatus("Camera is not ready.");
-    if (Date.now() < sendingUntil) return;
-
-    const fullCanvas = document.createElement('canvas');
-    fullCanvas.width = video.videoWidth;
-    fullCanvas.height = video.videoHeight;
-    fullCanvas.getContext('2d').drawImage(video, 0, 0);
-
-    sendingUntil = Date.now() + 20000;
-    setMobileStatus("Sending full-res photo to PC...", true);
-    mobileConn.send({ type: 'full_photo', image: fullCanvas.toDataURL('image/jpeg', 0.95) });
-}
-
-$('mobileShutterBtn').addEventListener('click', captureAndSendFullPhoto);
-
-// Auto-detect URL ?pin=XXXXXX for instant QR launch
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.has('pin')) {
-    switchMode('mobile');
-    $('mobilePinInput').value = urlParams.get('pin').toUpperCase();
-    setTimeout(connectToPC, 600);
+// --- START ---
+function startApp() {
+    const match = location.hash.match(/^#link=([A-Za-z0-9_-]{22})$/);
+    if (match) {
+        scannedKey = match[1];
+        store.set('proscan-phone-key', match[1]);
+        store.set('proscan-role', 'phone');
+        history.replaceState(null, '', location.pathname);
+        switchMode('mobile');
+    } else if (isPhone && store.get('proscan-role') === 'phone') {
+        switchMode('mobile');
+    } else if (!isPhone) {
+        $('connectModal').style.display = 'flex';
+        startPcLink();
+    }
 }
 
 // --- IMAGE LOADING & INTERACTIVE FRAMING ---
@@ -382,7 +348,7 @@ function loadPhotoIntoCanvas(dataUrl) {
         clearResult();
         setupCanvas();
         checkEnableButtons();
-        if (cvReady) autoDetectCorners();
+        if (cvReady) autoProcess();
     };
     img.onerror = () => alert("This image format could not be opened. Please use JPG or PNG.");
     img.src = dataUrl;
@@ -508,6 +474,14 @@ function autoDetectCorners() {
         setStatus("Corners not found. Adjust manually.");
     }
     return !!best;
+}
+
+function autoProcess() {
+    if (!autoDetectCorners()) {
+        points = insetCorners(0); // no paper edge found: use the whole photo
+        drawOverlay();
+    }
+    if ($('autoScanCheck').checked) processDocument(lastMode);
 }
 
 $('autoDetectBtn').addEventListener('click', autoDetectCorners);
@@ -742,25 +716,20 @@ window.addEventListener('touchcancel', handleEnd);
 window.addEventListener('resize', refitAll);
 $('tabDesktop').addEventListener('click', refitAll);
 
-// --- RECEIVE FOLDER ("send to PC"): load photos that any transfer app saves into a folder ---
-let inboxDir = null;
-let inboxTimer = null;
-let inboxSeen = new Set();
-let inboxSizes = new Map();
+// --- INCOMING PHOTOS: phone, drag and drop, paste ---
 let inboxQueue = [];
-let currentDone = true; // false while a received photo is still waiting to be saved
+let currentDone = true; // false while a received photo is still waiting to be saved or added
 
 function openPhotoFile(file) {
-    const url = URL.createObjectURL(file);
     currentDone = false;
     switchMode('desktop');
-    loadPhotoIntoCanvas(url);
+    loadPhotoIntoCanvas(URL.createObjectURL(file));
 }
 
 function updateInbox() {
     const n = inboxQueue.length;
     $('nextPhotoBtn').hidden = n === 0;
-    $('nextPhotoBtn').innerText = `Next Photo (${n})`;
+    $('nextPhotoBtn').innerText = `Add Page & Next (${n})`;
 }
 
 function receivePhoto(file) {
@@ -770,72 +739,20 @@ function receivePhoto(file) {
 }
 
 $('nextPhotoBtn').addEventListener('click', () => {
-    if (inboxQueue.length) openPhotoFile(inboxQueue.shift());
+    if (!inboxQueue.length) return;
+    if (!currentDone && hasResult) $('addPageBtn').click();
+    openPhotoFile(inboxQueue.shift());
     updateInbox();
 });
 
-async function listImages(dir) {
-    const files = [];
-    for await (const entry of dir.values()) {
-        if (entry.kind === 'file' && /\.(jpe?g|png|webp|bmp)$/i.test(entry.name)) {
-            try { files.push(await entry.getFile()); } catch (err) { /* still being written */ }
-        }
-    }
-    return files.sort((a, b) => a.lastModified - b.lastModified);
-}
-
-const fileKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
-
-async function scanInbox(dir) {
-    if (dir !== inboxDir) return;
-    try {
-        for (const file of await listImages(dir)) {
-            const key = fileKey(file);
-            if (dir !== inboxDir || inboxSeen.has(key) || !file.size) continue;
-            if (inboxSizes.get(file.name) !== key) { // wait until the file stops changing
-                inboxSizes.set(file.name, key);
-                continue;
-            }
-            inboxSeen.add(key);
-            receivePhoto(file);
-        }
-        $('inboxStatus').innerText = `Watching: ${dir.name}`;
-    } catch (err) {
-        $('inboxStatus').innerText = "Cannot read folder. Choose it again.";
-    }
-    if (dir === inboxDir) inboxTimer = setTimeout(() => scanInbox(dir), 1500);
-}
-
-$('inboxBtn').addEventListener('click', async () => {
-    if (!window.showDirectoryPicker) return alert("Receive Folder works in Chrome or Edge on a computer. You can also drag a photo onto this page.");
-    try {
-        const dir = await window.showDirectoryPicker({ id: 'proscan-inbox' });
-        const existing = await listImages(dir); // photos already there are ignored
-        clearTimeout(inboxTimer);
-        inboxDir = dir;
-        inboxSeen = new Set(existing.map(fileKey));
-        inboxSizes = new Map();
-        inboxQueue = [];
-        updateInbox();
-        scanInbox(dir);
-    } catch (err) {
-        if (err.name !== 'AbortError') alert("Could not open that folder. Create a new folder such as ProScan-Inbox and choose it.");
-    }
-});
-
-// Drag and drop, or paste (Ctrl+V)
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
     e.preventDefault();
-    const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
-    if (!files.length) return;
-    openPhotoFile(files.shift());
-    inboxQueue.push(...files);
-    updateInbox();
+    [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach(receivePhoto);
 });
 window.addEventListener('paste', (e) => {
     const file = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
-    if (file) openPhotoFile(file);
+    if (file) receivePhoto(file);
 });
 
 // --- IMAGE PROCESSING ENGINE ---
@@ -996,3 +913,5 @@ $('downloadPdfBtn').addEventListener('click', () => {
 window.addEventListener('beforeunload', (e) => {
     if (pages.length) { e.preventDefault(); e.returnValue = ''; }
 });
+
+startApp();

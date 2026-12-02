@@ -21,7 +21,7 @@
         </div>
         <div class="mode-tabs">
             <button id="tabDesktop" class="tab-btn active">PC / Laptop Studio</button>
-            <button id="tabMobile" class="tab-btn">Mobile Camera Mode</button>
+            <button id="tabMobile" class="tab-btn">Phone Camera</button>
             <button id="tabHelp" class="tab-btn">Help / സഹായം</button>
         </div>
     </header>
@@ -34,10 +34,10 @@
                 <input type="file" id="imageInput" accept="image/*" style="display:none;">
             </label>
 
-            <button id="inboxBtn" class="btn primary">📥 Receive Folder</button>
-            <button id="nextPhotoBtn" class="btn success" hidden>Next Photo</button>
-            <span id="inboxStatus"></span>
-            <button id="openPhoneLinkBtn" class="btn">Connect Mobile Camera</button>
+            <button id="openPhoneLinkBtn" class="btn primary">📱 Connect Phone</button>
+            <span id="linkState"></span>
+            <button id="nextPhotoBtn" class="btn success" hidden>Add Page &amp; Next</button>
+            <label class="control-group"><input type="checkbox" id="autoScanCheck" checked> Auto Scan</label>
 
             <div class="control-group">
                 <span>Crispness:</span>
@@ -101,26 +101,19 @@
         </div>
     </div>
 
-    <!-- MOBILE CAMERA TRANSMITTER VIEW -->
+    <!-- PHONE VIEW -->
     <div id="mobileView">
-        <h3>Mobile Wireless Scanner Camera</h3>
-        <p class="mobile-hint">
-            Enter the 6-character PIN shown on your Laptop/PC screen (same Wi-Fi recommended).
-        </p>
-
-        <div class="pin-input-box">
-            <input type="text" id="mobilePinInput" maxlength="6" placeholder="PIN" autocomplete="off">
-            <button id="mobileConnectBtn" class="btn primary">Connect</button>
+        <h3>ProScan Phone Camera</h3>
+        <p id="mobileConnStatus" class="mobile-status"></p>
+        <div id="phoneActions" hidden>
+            <label class="phone-btn">📷 ഫോട്ടോ എടുക്കുക
+                <input type="file" id="phoneCamera" accept="image/*" capture="environment" hidden>
+            </label>
+            <label class="phone-btn alt">ഗാലറിയിൽ നിന്ന് അയക്കുക
+                <input type="file" id="phoneGallery" accept="image/*" multiple hidden>
+            </label>
+            <p class="mobile-subhint">വീതിയുള്ള രേഖകൾക്ക് ഫോൺ തിരശ്ചീനമായി പിടിക്കുക.</p>
         </div>
-        <p id="mobileConnStatus" class="mobile-status">Not connected</p>
-
-        <video id="mobileVideo" autoplay playsinline muted></video>
-        
-        <div class="mobile-controls">
-            <button id="switchCamBtn" class="btn">Switch Camera</button>
-            <button id="mobileShutterBtn" class="shutter-btn" title="Capture & Send to PC"></button>
-        </div>
-        <p class="mobile-subhint">Tap white button or click Capture on PC</p>
     </div>
 
     <!-- HELP VIEW -->
@@ -140,54 +133,26 @@
             </section>
 
             <section>
-                <h3>2. പെട്ടെന്ന് തുടങ്ങാൻ</h3>
+                <h3>2. തുടങ്ങാൻ</h3>
                 <ol>
-                    <li>മുകളിലെ ബാഡ്ജ് <b>Engine Ready</b> ആകുന്നതുവരെ കാത്തിരിക്കുക.</li>
-                    <li><b>Upload File</b> വഴി ഫോട്ടോ തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ <b>Connect Mobile Camera</b> ഉപയോഗിക്കുക.</li>
-                    <li>നാല് മൂലകളും ശരിയാണോ എന്ന് നോക്കി ആവശ്യമെങ്കിൽ നീക്കുക.</li>
-                    <li>ഒരു സ്കാൻ രീതി തിരഞ്ഞെടുക്കുക.</li>
-                    <li><b>Save PNG</b> അല്ലെങ്കിൽ <b>Save PDF</b> അമർത്തുക.</li>
+                    <li>PC / ലാപ്ടോപ്പിൽ ഈ സൈറ്റ് തുറക്കുക. QR കോഡ് തനിയെ കാണാം.</li>
+                    <li>ഫോൺ ക്യാമറകൊണ്ട് QR സ്കാൻ ചെയ്ത് ലിങ്ക് തുറക്കുക.</li>
+                    <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക.</li>
+                    <li>PC-യിൽ ഫോട്ടോ എത്തും; മൂല കണ്ടെത്തലും സ്കാനും തനിയെ നടക്കും.</li>
+                    <li>ആവശ്യമെങ്കിൽ മൂലകൾ ശരിയാക്കി വീണ്ടും സ്കാൻ ചെയ്യുക; <b>Save PDF</b> അമർത്തുക.</li>
                 </ol>
             </section>
 
             <section>
-                <h3>★ Send to PC രീതി (QR / PIN വേണ്ട)</h3>
-                <p>"Send to TV" പോലെ: ഫോണിൽ നിന്ന് ഫോട്ടോ PC-യിലേക്ക് അയക്കുക, ProScan അത് തനിയെ എടുക്കും.</p>
-                <ol>
-                    <li>ഫോണിലും ലാപ്ടോപ്പിലും സൗജന്യ <b>LocalSend</b> ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക (localsend.org). രണ്ടും ഒരേ Wi-Fi / ഹോട്ട്സ്പോട്ടിൽ ആക്കുക.</li>
-                    <li>ലാപ്ടോപ്പിൽ <b>ProScan-Inbox</b> എന്ന ഫോൾഡർ ഉണ്ടാക്കുക. LocalSend Settings-ൽ സേവ് ചെയ്യുന്ന ഫോൾഡറായി (Destination) അത് തിരഞ്ഞെടുക്കുക. വേണമെങ്കിൽ <b>Quick Save</b> ഓണാക്കുക; അപ്പോൾ ഓരോ തവണയും Accept അമർത്തേണ്ട (വിശ്വസിക്കാവുന്ന നെറ്റ്‌വർക്കിൽ മാത്രം).</li>
-                    <li>ProScan-ൽ (Chrome / Edge) <b>📥 Receive Folder</b> അമർത്തി അതേ ഫോൾഡർ തിരഞ്ഞെടുത്ത് അനുമതി നൽകുക.</li>
-                    <li>ഫോണിൽ ഫോട്ടോ എടുത്ത് <b>Share → LocalSend → ലാപ്ടോപ്പ്</b>. ഫോട്ടോ ProScan-ൽ തനിയെ തുറക്കും.</li>
-                    <li>ഒന്നിലധികം ഫോട്ടോ അയച്ചാൽ, ഓരോ പേജും Add Page / Save ചെയ്ത ശേഷം <b>Next Photo</b> അമർത്തുക.</li>
-                </ol>
-                <p>Quick Share, Bluetooth, USB വഴി അതേ ഫോൾഡറിലേക്ക് വരുന്ന ഫോട്ടോകളും എടുക്കും. ഫോട്ടോ നേരിട്ട് ഈ പേജിലേക്ക് <b>വലിച്ചിടുകയോ</b> <b>Ctrl+V</b> ചെയ്യുകയോ ആകാം. JPG / PNG മാത്രം (iPhone-ൽ Camera → Formats → Most Compatible).</p>
-                <p class="note">കണ്ടെത്തുന്നില്ലെങ്കിൽ: Windows Firewall-ൽ LocalSend അനുവദിക്കുക; ഗസ്റ്റ് / ഓഫീസ് Wi-Fi തടയുന്നുണ്ടെങ്കിൽ ഫോൺ ഹോട്ട്സ്പോട്ട് ഉപയോഗിക്കുക.</p>
-            </section>
-
-            <section>
-                <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ (വെബ്സൈറ്റ് / GitHub Pages)</h3>
-                <ol>
-                    <li>ഈ സൈറ്റ് <b>https</b> ലിങ്കിൽ (ഉദാ: GitHub Pages) തുറക്കണം. കമ്പ്യൂട്ടറിൽ നിന്ന് ഫയൽ നേരിട്ട് തുറന്നാൽ QR കോഡ് ഫോണിൽ പ്രവർത്തിക്കില്ല.</li>
-                    <li>PC-യിൽ <b>Connect Mobile Camera</b> അമർത്തുക. QR കോഡും 6 അക്ഷര PIN-ഉം കാണാം.</li>
-                    <li>ഫോണിൽ QR സ്കാൻ ചെയ്യുക. അല്ലെങ്കിൽ സൈറ്റ് തുറന്ന് <b>Mobile Camera Mode</b>-ൽ PIN നൽകി <b>Connect</b> അമർത്തുക.</li>
-                    <li>ക്യാമറ അനുമതി ചോദിക്കുമ്പോൾ <b>Allow</b> നൽകുക.</li>
-                    <li>ഫോണിലെ വെളുത്ത ബട്ടണോ PC-യിലെ <b>Capture Full-Res Photo</b> ബട്ടണോ അമർത്തുക. ഫോട്ടോ PC-യിൽ എത്തും.</li>
-                    <li>അടുത്ത പേജിന് വീണ്ടും <b>Connect Mobile Camera</b> തുറന്ന് Capture അമർത്തിയാൽ മതി; PIN വീണ്ടും വേണ്ട.</li>
-                </ol>
-                <p class="note">രണ്ട് ഉപകരണങ്ങൾക്കും ഇന്റർനെറ്റ് വേണം (ബന്ധം സ്ഥാപിക്കാൻ PeerJS-ന്റെ പൊതു സെർവർ ഉപയോഗിക്കുന്നു). ഒരേ Wi-Fi ആണെങ്കിൽ ബന്ധം എളുപ്പവും വേഗവുമാണ്.</p>
-            </section>
-
-            <section>
-                <h3>3A. ഒരേ Wi-Fi രീതി (എളുപ്പം, ശുപാർശ)</h3>
-                <ol>
-                    <li>ZIP ഫയൽ ഒരു ഫോൾഡറിലേക്ക് <b>Extract All</b> ചെയ്യുക.</li>
-                    <li><b>start-proscan.bat</b> ഡബിൾ ക്ലിക്ക് ചെയ്യുക. PC-യിൽ Python ഇല്ലെങ്കിൽ ആദ്യതവണ python.org-ൽ നിന്ന് തനിയെ ഡൗൺലോഡ് ചെയ്ത് ഇതേ ഫോൾഡറിൽ സജ്ജമാക്കും (ഇന്റർനെറ്റ് വേണം).</li>
-                    <li>Windows Firewall ചോദിച്ചാൽ Private നെറ്റ്‌വർക്കിൽ <b>Allow</b> നൽകുക. കറുത്ത ജനൽ അടയ്ക്കരുത്.</li>
-                    <li>തുറക്കുന്ന പേജിൽ <b>Connect Mobile Camera</b> അമർത്തി QR ഫോണിൽ സ്കാൻ ചെയ്യുക.</li>
-                    <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ഫോട്ടോ PC-യിൽ തനിയെ വരും.</li>
-                </ol>
-                <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും. PC-യിൽ പേജിന്റെ ലൈബ്രറികൾ ലോഡ് ചെയ്യാൻ ഇന്റർനെറ്റ് വേണം.</p>
-                <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: <b>allow-firewall.bat</b> ഒരിക്കൽ ഓടിക്കുക (admin അനുമതി വേണം); QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
+                <h3>3. ഫോൺ ബന്ധം</h3>
+                <ul>
+                    <li>QR ഒരിക്കൽ സ്കാൻ ചെയ്താൽ രണ്ട് ബ്രൗസറും ഓർത്തുവെക്കും. അടുത്ത തവണ രണ്ടിലും സൈറ്റ് തുറന്നാൽ മതി. ഫോണിൽ <b>Add to Home screen</b> ചെയ്താൽ ആപ്പ് പോലെ തുറക്കാം.</li>
+                    <li>രണ്ടിലും ഇന്റർനെറ്റ് വേണം. ഒരേ Wi-Fi നിർബന്ധമില്ല.</li>
+                    <li>നേരിട്ടുള്ള ബന്ധം സാധ്യമല്ലെങ്കിൽ ഫോട്ടോ <b>ntfy.sh</b> എന്ന സൗജന്യ റിലേ വഴി എൻക്രിപ്റ്റ് ചെയ്ത് പോകും. അപ്പോൾ ഫോട്ടോ 2 MB-യിൽ താഴെയാക്കി ചുരുക്കും. സൗജന്യ പരിധി ഏകദേശം 20 MB (ഫയലുകൾ 3 മണിക്കൂർ കഴിഞ്ഞ് മായും), ദിവസം 250 സന്ദേശങ്ങൾ.</li>
+                    <li>പല ഫോട്ടോ അയച്ചാൽ <b>Add Page &amp; Next</b> അമർത്തി ഓരോന്നായി ചേർക്കുക. അവസാനത്തേത് <b>Add Page</b> ചെയ്ത് <b>Save PDF</b>.</li>
+                    <li><b>New Code</b> അമർത്തിയാൽ പഴയ ഫോണുകളുടെ ബന്ധം ഒഴിവാകും.</li>
+                    <li>ഫോട്ടോ PC-യിലെ പേജിലേക്ക് വലിച്ചിടുകയോ Ctrl+V ചെയ്യുകയോ ആകാം.</li>
+                </ul>
             </section>
 
             <section>
@@ -250,21 +215,20 @@
                 <h3>8. പ്രശ്നങ്ങളും പരിഹാരങ്ങളും</h3>
                 <table>
                     <tr><th>പ്രശ്നം</th><th>പരിഹാരം</th></tr>
-                    <tr><td>Loading Engine... മാറുന്നില്ല</td><td>ഇന്റർനെറ്റ് പരിശോധിച്ച് പേജ് റീലോഡ് ചെയ്യുക. ആദ്യതവണ കുറച്ച് സമയമെടുക്കും.</td></tr>
-                    <tr><td>ക്യാമറ തുറക്കുന്നില്ല</td><td>https ലിങ്ക് ഉപയോഗിക്കുക. ബ്രൗസർ സെറ്റിങ്സിൽ ക്യാമറ അനുമതി നൽകുക. WhatsApp-ന്റെ ഉള്ളിലെ ബ്രൗസറിന് പകരം Chrome / Safari ഉപയോഗിക്കുക.</td></tr>
-                    <tr><td>PIN കണ്ടെത്താനായില്ല</td><td>PC-യിലെ പേജ് തുറന്നുതന്നെയിരിക്കണം. PIN വീണ്ടും പരിശോധിക്കുക.</td></tr>
-                    <tr><td>ബന്ധം സ്ഥാപിക്കുന്നില്ല</td><td>രണ്ടും ഒരേ Wi-Fi അല്ലെങ്കിൽ ഫോൺ ഹോട്ട്സ്പോട്ടിൽ ആക്കുക. ഓഫീസ് ഫയർവാൾ തടയാൻ സാധ്യതയുണ്ട്.</td></tr>
-                    <tr><td>ഫലം വളഞ്ഞോ തലതിരിഞ്ഞോ വരുന്നു</td><td>മൂലകൾ പരസ്പരം മുറിച്ചുകടക്കരുത്. Rotate ഉപയോഗിച്ച് നേരെയാക്കുക.</td></tr>
+                    <tr><td>Loading Engine... മാറുന്നില്ല</td><td>ഇന്റർനെറ്റ് പരിശോധിച്ച് റീലോഡ് ചെയ്യുക.</td></tr>
+                    <tr><td>PC സ്ഥിരീകരിച്ചില്ല</td><td>PC-യിൽ സൈറ്റ് തുറന്നിരിക്കണം. പുതിയ QR വീണ്ടും സ്കാൻ ചെയ്യുക. ഓഫീസ് നെറ്റ്‌വർക്ക് ntfy.sh തടയുന്നുണ്ടെങ്കിൽ PC ഫോൺ ഹോട്ട്സ്പോട്ടിൽ ആക്കുക.</td></tr>
+                    <tr><td>റിലേ പരിധി തീർന്നു</td><td>കുറച്ച് മണിക്കൂർ കാത്തിരിക്കുക, അല്ലെങ്കിൽ ഫോട്ടോ കേബിൾ വഴി എടുത്ത് Upload ചെയ്യുക.</td></tr>
+                    <tr><td>ഫലം വളഞ്ഞു വരുന്നു</td><td>മൂലകൾ ശരിയാക്കി വീണ്ടും സ്കാൻ ചെയ്യുക; Rotate ഉപയോഗിക്കുക.</td></tr>
                 </table>
             </section>
 
             <section>
                 <h3>9. സ്വകാര്യത</h3>
                 <ul>
-                    <li>ചിത്രം പ്രോസസ്സ് ചെയ്യുന്നതും PDF ഉണ്ടാക്കുന്നതും നിങ്ങളുടെ ബ്രൗസറിൽ തന്നെയാണ്.</li>
-                    <li>മൊബൈൽ ബന്ധം WebRTC (എൻക്രിപ്റ്റ് ചെയ്തത്) ആണ്. ബന്ധം തുടങ്ങാൻ പൊതു സെർവർ വേണം; നേരിട്ട് ബന്ധം സാധ്യമല്ലെങ്കിൽ ഡാറ്റ ഒരു റിലേ സെർവർ വഴി പോകാം.</li>
-                    <li>PIN മറ്റുള്ളവരുമായി പങ്കിടരുത്. രഹസ്യസ്വഭാവമുള്ള രേഖകൾക്ക് മൊബൈൽ ലിങ്കിന് പകരം <b>Upload File</b> ഉപയോഗിക്കുന്നതാണ് സുരക്ഷിതം.</li>
-                    <li>പേജ് അടച്ചാൽ Add Page ലിസ്റ്റ് മാഞ്ഞുപോകും; അതിനുമുമ്പ് PDF സേവ് ചെയ്യുക.</li>
+                    <li>സ്കാനിങ്ങും PDF നിർമാണവും നിങ്ങളുടെ ബ്രൗസറിലാണ്.</li>
+                    <li>ഫോൺ ഫോട്ടോകൾ നേരിട്ടോ, അല്ലെങ്കിൽ എൻക്രിപ്റ്റ് ചെയ്ത് ntfy.sh എന്ന പുറത്തുള്ള സെർവർ വഴിയോ പോകും. താക്കോൽ QR-ൽ മാത്രമാണ്.</li>
+                    <li>QR കോഡിന്റെ ഫോട്ടോയോ ലിങ്കോ ആർക്കും നൽകരുത്. പൊതു കമ്പ്യൂട്ടറിൽ ഉപയോഗം കഴിഞ്ഞാൽ <b>New Code</b> അമർത്തുക.</li>
+                    <li>രഹസ്യ ഔദ്യോഗിക രേഖകൾ പുറത്തുള്ള സെർവർ വഴി അയക്കാൻ അനുവാദമുണ്ടോ എന്ന് ഉറപ്പാക്കുക; അല്ലെങ്കിൽ <b>Upload File</b> ഉപയോഗിക്കുക.</li>
                 </ul>
             </section>
         </article>
@@ -273,21 +237,12 @@
     <!-- MODAL FOR PC QR & REMOTE SHUTTER -->
     <div id="connectModal" class="modal-backdrop">
         <div class="modal">
-            <h3>Connect Mobile Phone Camera</h3>
-            <p id="modalHint">Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
+            <h3>ഫോൺ ബന്ധിപ്പിക്കുക</h3>
+            <p>ഫോണിന്റെ ക്യാമറകൊണ്ട് ഈ QR കോഡ് സ്കാൻ ചെയ്യുക. ഒരിക്കൽ മതി.</p>
             <div id="qrcode"></div>
-            <div id="lanAddresses"></div>
-            <div class="pin-display" id="pcPinDisplay">------</div>
-            <p id="pcConnStatus" class="pc-conn-status">Waiting for phone connection...</p>
-
-            <div class="live-feed-box" id="liveFeedBox">
-                <img id="remotePreviewImg" alt="Live Phone Feed">
-                <div class="remote-capture-wrap">
-                    <button id="remoteCaptureBtn" class="btn success">Capture Full-Res Photo</button>
-                </div>
-            </div>
-
-            <button id="closeModalBtn" class="btn close-modal-btn">Close / Hide Window</button>
+            <p id="pcConnStatus" class="pc-conn-status">Connecting...</p>
+            <button id="newCodeBtn" class="btn">New Code</button>
+            <button id="closeModalBtn" class="btn close-modal-btn">Close (ഫയൽ Upload ചെയ്യാനും കഴിയും)</button>
         </div>
     </div>
 
