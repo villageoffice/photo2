@@ -559,3 +559,8 @@ video#mobileVideo {
 #inboxStatus:empty {
     display: none;
 }
+
+/* --- PC server launcher modal --- */
+.launcher-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 12px 0; }
+.launcher-note { font-size: 13px; line-height: 1.6; opacity: 0.85; }
+.launcher-note:empty { display: none; }

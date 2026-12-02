@@ -92,10 +92,94 @@ async function detectLanServer() {
         const res = await fetch('/api/info', { headers: lanHeaders });
         if (!res.ok) return;
         lanInfo = await res.json();
+        $('launcherBtn').hidden = true;      // server is already running
+        $('launcherFromModal').hidden = true;
         pollLanPhotos();
     } catch (err) { /* ordinary web server: use the internet link instead */ }
 }
 const lanReady = detectLanServer();
+
+// --- PC SERVER LAUNCHER (Windows .bat / Linux & macOS .sh) ---
+// A web page cannot start programs on the PC. The button hands out a small launcher file instead:
+// opened once, it fetches ProScan from this same site and runs server.py.
+const LAUNCH_FILES = {
+    win: ['server.py', 'index.html', 'script.js', 'style.css', 'start-proscan.bat', 'allow-firewall.bat'],
+    nix: ['server.py', 'index.html', 'script.js', 'style.css', 'start-proscan.sh', 'allow-firewall.sh']
+};
+
+function siteBase() { // folder URL this page is served from; null for file:// or the local server
+    if (!/^https?:$/.test(location.protocol) || ['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+    const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+    return /^https?:\/\/[\w\-.~:\/%@]+$/.test(base) ? base : null;
+}
+
+function buildLauncher(os, base) {
+    if (os === 'win') {
+        const list = LAUNCH_FILES.win.map(f => `'${f}'`).join(',');
+        const url = base.replace(/%/g, '%%'); // % is special inside .bat files
+        return [
+            '@echo off', 'setlocal', 'title ProScan Studio Launcher',
+            'cd /d "%~dp0"', 'if not exist ProScan mkdir ProScan', 'cd ProScan',
+            'echo Downloading ProScan files (internet needed)...',
+            `powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; foreach($f in ${list}){ Invoke-WebRequest -UseBasicParsing -Uri ('${url}'+$f) -OutFile $f }; foreach($f in 'start-proscan.bat','allow-firewall.bat'){ (Get-Content $f) | Set-Content $f }"`,
+            'if errorlevel 1 (',
+            '  if exist server.py (',
+            '    echo Download failed. Using the files already in this folder.',
+            '  ) else (',
+            '    echo Download failed. Check the internet connection and run this file again.',
+            '    pause',
+            '    exit /b 1',
+            '  )',
+            ')',
+            'call start-proscan.bat', ''
+        ].join('\r\n'); // .bat files need Windows line endings
+    }
+    const list = LAUNCH_FILES.nix.join(' ');
+    return [
+        '#!/usr/bin/env bash',
+        '# ProScan Studio launcher (Linux / macOS). Run:  bash ProScan-Launcher.sh',
+        'cd "$(dirname "$0")" || exit 1',
+        `BASE="${base}"`,
+        'mkdir -p ProScan && cd ProScan || exit 1',
+        'echo "Downloading ProScan files (internet needed)..."',
+        'fetch() { if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$2"; elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$2"; else return 1; fi; }',
+        `for f in ${list}; do fetch "$BASE$f" "$f" || echo "Could not download $f"; done`,
+        '[ -f server.py ] || { echo "server.py is missing. Check the internet connection and run again."; exit 1; }',
+        'exec bash start-proscan.sh', ''
+    ].join('\n');
+}
+
+function downloadLauncher(os) {
+    const base = siteBase();
+    if (!base) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([buildLauncher(os, base)], { type: 'application/octet-stream' }));
+    link.download = os === 'win' ? 'ProScan-Launcher.bat' : 'ProScan-Launcher.sh';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+function openLauncherModal() {
+    const base = siteBase();
+    const isWin = /Win/i.test(navigator.platform || navigator.userAgent);
+    $('dlWinBtn').classList.toggle('primary', isWin);
+    $('dlNixBtn').classList.toggle('primary', !isWin);
+    $('dlWinBtn').disabled = $('dlNixBtn').disabled = !base;
+    $('launcherNote').innerText = base ? '' :
+        'ഈ പേജ് ഓൺലൈൻ (GitHub Pages) ലിങ്കിൽ തുറന്നാൽ മാത്രമേ launcher ഉണ്ടാക്കാൻ കഴിയൂ. ZIP ഉപയോഗിക്കുന്നെങ്കിൽ start-proscan.bat (Windows) അല്ലെങ്കിൽ start-proscan.sh (Linux / Mac) ഓടിക്കുക.';
+    $('launcherModal').style.display = 'flex';
+}
+
+$('launcherBtn').addEventListener('click', openLauncherModal);
+$('launcherFromModal').addEventListener('click', () => {
+    $('connectModal').style.display = 'none';
+    openLauncherModal();
+});
+$('dlWinBtn').addEventListener('click', () => downloadLauncher('win'));
+$('dlNixBtn').addEventListener('click', () => downloadLauncher('nix'));
+$('closeLauncherBtn').addEventListener('click', () => { $('launcherModal').style.display = 'none'; });
 
 function showLanLink(index = 0) {
     const { urls, code } = lanInfo;

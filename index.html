@@ -38,6 +38,7 @@
             <button id="nextPhotoBtn" class="btn success" hidden>Next Photo</button>
             <span id="inboxStatus"></span>
             <button id="openPhoneLinkBtn" class="btn">Connect Mobile Camera</button>
+            <button id="launcherBtn" class="btn" title="Start the same Wi-Fi server on this PC">🖥️ Start PC Server</button>
 
             <div class="control-group">
                 <span>Crispness:</span>
@@ -183,6 +184,7 @@
                     <li>ZIP ഫയൽ ഒരു ഫോൾഡറിലേക്ക് <b>Extract All</b> ചെയ്യുക.</li>
                     <li><b>start-proscan.bat</b> ഡബിൾ ക്ലിക്ക് ചെയ്യുക. PC-യിൽ Python ഇല്ലെങ്കിൽ ആദ്യതവണ python.org-ൽ നിന്ന് തനിയെ ഡൗൺലോഡ് ചെയ്ത് ഇതേ ഫോൾഡറിൽ സജ്ജമാക്കും (ഇന്റർനെറ്റ് വേണം).</li>
                     <li>Windows Firewall ചോദിച്ചാൽ Private നെറ്റ്‌വർക്കിൽ <b>Allow</b> നൽകുക. കറുത്ത ജനൽ അടയ്ക്കരുത്.</li>
+                    <li class="launcher-help">GitHub-ലെ ഓൺലൈൻ പേജിൽ നിന്നാണെങ്കിൽ <b>🖥️ Start PC Server</b> അമർത്തി Windows (.bat) അല്ലെങ്കിൽ Linux / Mac (.sh) launcher ഡൗൺലോഡ് ചെയ്ത് ഓടിച്ചാലും മതി; ZIP extract ചെയ്യേണ്ട. Linux-ൽ ഫോൺ ബന്ധപ്പെടുന്നില്ലെങ്കിൽ <code>bash allow-firewall.sh</code> ഒരിക്കൽ ഓടിക്കുക.</li>
                     <li>തുറക്കുന്ന പേജിൽ <b>Connect Mobile Camera</b> അമർത്തി QR ഫോണിൽ സ്കാൻ ചെയ്യുക.</li>
                     <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ഫോട്ടോ PC-യിൽ തനിയെ വരും.</li>
                 </ol>
@@ -270,6 +272,21 @@
         </article>
     </div>
 
+    <!-- MODAL: DOWNLOAD PC SERVER LAUNCHER (.bat / .sh) -->
+    <div id="launcherModal" class="modal-backdrop">
+        <div class="modal">
+            <h3>PC Server Launcher</h3>
+            <p>വെബ് പേജിന് PC-യിലെ പ്രോഗ്രാം നേരിട്ട് ഓടിക്കാൻ കഴിയില്ല. അതിനാൽ ഒരു ചെറിയ launcher ഫയൽ ഡൗൺലോഡ് ആകും. അത് ഒരിക്കൽ ഡബിൾ ക്ലിക്ക് ചെയ്താൽ ProScan ഫയലുകൾ ഡൗൺലോഡ് ചെയ്ത് server തുടങ്ങും.</p>
+            <div class="launcher-actions">
+                <button id="dlWinBtn" class="btn">Windows (.bat)</button>
+                <button id="dlNixBtn" class="btn">Linux / Mac (.sh)</button>
+            </div>
+            <p id="launcherNote" class="launcher-note"></p>
+            <p class="launcher-note"><b>Windows:</b> ബ്രൗസർ മുന്നറിയിപ്പ് കാണിച്ചാൽ <b>Keep</b> അമർത്തി ഫയൽ ഡബിൾ ക്ലിക്ക് ചെയ്യുക. <b>Linux / Mac:</b> Terminal-ൽ <code>bash ProScan-Launcher.sh</code> ഓടിക്കുക. Server തുടങ്ങിയ ശേഷം തുറക്കുന്ന <code>localhost</code> പേജിൽ <b>Connect Mobile Camera</b> അമർത്തി QR സ്കാൻ ചെയ്യുക.</p>
+            <button id="closeLauncherBtn" class="btn close-modal-btn">Close</button>
+        </div>
+    </div>
+
     <!-- MODAL FOR PC QR & REMOTE SHUTTER -->
     <div id="connectModal" class="modal-backdrop">
         <div class="modal">
@@ -279,6 +296,7 @@
             <div id="lanAddresses"></div>
             <div class="pin-display" id="pcPinDisplay">------</div>
             <p id="pcConnStatus" class="pc-conn-status">Waiting for phone connection...</p>
+            <button id="launcherFromModal" class="btn">🖥️ Same Wi-Fi server തുടങ്ങാൻ (Launcher)</button>
 
             <div class="live-feed-box" id="liveFeedBox">
                 <img id="remotePreviewImg" alt="Live Phone Feed">
