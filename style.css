@@ -559,39 +559,3 @@ video#mobileVideo {
 #inboxStatus:empty {
     display: none;
 }
-
-/* Camera capture panel */
-.camera-panel {
-    margin: 0 12px 12px;
-    padding: 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    background: var(--panel-bg);
-}
-.camera-panel[hidden] { display:none; }
-.camera-head {
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:10px;
-    margin-bottom:10px;
-}
-#webcamStatus { color:#38bdf8; font-size:12px; }
-#webcamVideo {
-    display:block;
-    width:100%;
-    max-height:55vh;
-    min-height:260px;
-    object-fit:contain;
-    background:#000;
-    border-radius:8px;
-}
-.camera-controls {
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    margin-top:10px;
-}
-.camera-note { color:var(--text-muted); font-size:12px; text-align:center; margin-top:8px; }

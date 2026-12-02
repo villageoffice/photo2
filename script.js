@@ -189,50 +189,16 @@ function initPcPeer() {
             setPcStatus("Phone Connected! Live feed active.", true);
             $('liveFeedBox').style.display = 'block';
         });
-        let incomingPhoto = null;
-        conn.on('data', async (data) => {
-            if (!data) return;
-
-            // Small live preview messages
-            if (data.type === 'preview' && typeof data.image === 'string') {
+        conn.on('data', (data) => {
+            if (!data || typeof data.image !== 'string' || !data.image.startsWith('data:image/')) return;
+            if (data.type === 'preview') {
                 $('remotePreviewImg').src = data.image;
-                return;
-            }
-
-            // Chunked full-resolution photo transfer
-            if (data.type === 'photo_start') {
-                incomingPhoto = {
-                    mime: data.mime || 'image/jpeg',
-                    total: Number(data.total) || 0,
-                    received: 0,
-                    chunks: [],
-                    width: Number(data.width) || 0,
-                    height: Number(data.height) || 0
-                };
-                setPcStatus(`Receiving photo… 0%`, true);
-                return;
-            }
-
-            if (data.type === 'photo_chunk' && incomingPhoto) {
-                const chunk = data.chunk instanceof ArrayBuffer
-                    ? data.chunk
-                    : data.chunk?.buffer instanceof ArrayBuffer ? data.chunk.buffer : null;
-                if (!chunk) return;
-                incomingPhoto.chunks.push(chunk);
-                incomingPhoto.received += chunk.byteLength;
-                const pct = incomingPhoto.total ? Math.min(100, Math.round(incomingPhoto.received / incomingPhoto.total * 100)) : 0;
-                setPcStatus(`Receiving photo… ${pct}%`, true);
-
-                if (incomingPhoto.received >= incomingPhoto.total) {
-                    const blob = new Blob(incomingPhoto.chunks, { type: incomingPhoto.mime });
-                    const url = URL.createObjectURL(blob);
-                    incomingPhoto = null;
-                    conn.send({ type: 'received' });
-                    setPcStatus("Phone Connected! Photo received.", true);
-                    switchMode('desktop');
-                    $('connectModal').style.display = 'none';
-                    loadPhotoIntoCanvas(url);
-                }
+            } else if (data.type === 'full_photo') {
+                conn.send({ type: 'received' });
+                setPcStatus("Phone Connected! Photo received.", true);
+                switchMode('desktop');
+                $('connectModal').style.display = 'none';
+                loadPhotoIntoCanvas(data.image);
             }
         });
         conn.on('close', () => {
@@ -286,8 +252,8 @@ async function startMobileCamera() {
         const stream = await navigator.mediaDevices.getUserMedia({
             video: {
                 facingMode: useFrontCam ? 'user' : 'environment',
-                width: { ideal: 4032, min: 1280 },
-                height: { ideal: 3024, min: 720 },
+                width: { ideal: 4032 },
+                height: { ideal: 3024 },
                 aspectRatio: { ideal: 4 / 3 } // 4:3 uses more of the sensor than 16:9
             },
             audio: false
@@ -375,49 +341,20 @@ function startStreamingPreview() {
     }, 350);
 }
 
-async function captureAndSendFullPhoto() {
+function captureAndSendFullPhoto() {
     const video = $('mobileVideo');
     if (!mobileConn || !mobileConn.open) return setMobileStatus("Not connected. Enter the PIN and tap Connect.");
     if (video.videoWidth === 0) return setMobileStatus("Camera is not ready.");
     if (Date.now() < sendingUntil) return;
 
-    // Keep the original camera aspect ratio, but cap transfer size for reliable WebRTC delivery.
-    const maxSide = 3200;
-    const k = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
     const fullCanvas = document.createElement('canvas');
-    fullCanvas.width = Math.max(1, Math.round(video.videoWidth * k));
-    fullCanvas.height = Math.max(1, Math.round(video.videoHeight * k));
-    fullCanvas.getContext('2d').drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
+    fullCanvas.width = video.videoWidth;
+    fullCanvas.height = video.videoHeight;
+    fullCanvas.getContext('2d').drawImage(video, 0, 0);
 
-    const blob = await new Promise(resolve => fullCanvas.toBlob(resolve, 'image/jpeg', 0.90));
-    if (!blob) return setMobileStatus("Could not create photo.");
-    const buffer = await blob.arrayBuffer();
-
-    sendingUntil = Date.now() + 30000;
-    setMobileStatus("Sending photo to PC… 0%", true);
-
-    // DataChannel messages are kept small to avoid browser/WebRTC message-size failures.
-    const CHUNK = 64 * 1024;
-    mobileConn.send({
-        type: 'photo_start',
-        mime: blob.type,
-        total: buffer.byteLength,
-        width: fullCanvas.width,
-        height: fullCanvas.height
-    });
-
-    for (let offset = 0; offset < buffer.byteLength; offset += CHUNK) {
-        if (!mobileConn || !mobileConn.open) {
-            setMobileStatus("Connection lost while sending.");
-            return;
-        }
-        const end = Math.min(offset + CHUNK, buffer.byteLength);
-        mobileConn.send({ type: 'photo_chunk', chunk: buffer.slice(offset, end) });
-        const pct = Math.round(end / buffer.byteLength * 100);
-        if (pct % 10 === 0 || end === buffer.byteLength) setMobileStatus(`Sending photo… ${pct}%`, true);
-        // Yield so the browser can flush the data channel.
-        await new Promise(r => setTimeout(r, 0));
-    }
+    sendingUntil = Date.now() + 20000;
+    setMobileStatus("Sending full-res photo to PC...", true);
+    mobileConn.send({ type: 'full_photo', image: fullCanvas.toDataURL('image/jpeg', 0.95) });
 }
 
 $('mobileShutterBtn').addEventListener('click', captureAndSendFullPhoto);
@@ -429,112 +366,6 @@ if (urlParams.has('pin')) {
     $('mobilePinInput').value = urlParams.get('pin').toUpperCase();
     setTimeout(connectToPC, 600);
 }
-
-
-// --- PC / LAPTOP WEBCAM ---
-let webcamStream = null;
-let webcamDevices = [];
-
-function setWebcamStatus(text, ok = false) {
-    const el = $('webcamStatus');
-    if (!el) return;
-    el.textContent = text;
-    el.style.color = ok ? '#34d399' : '#38bdf8';
-}
-
-async function listWebcams() {
-    if (!navigator.mediaDevices?.enumerateDevices) return;
-    try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        webcamDevices = devices.filter(d => d.kind === 'videoinput');
-        const select = $('webcamSelect');
-        if (!select) return;
-        const current = select.value;
-        select.innerHTML = '';
-        webcamDevices.forEach((d, i) => {
-            const option = document.createElement('option');
-            option.value = d.deviceId;
-            option.textContent = d.label || `Camera ${i + 1}`;
-            select.appendChild(option);
-        });
-        if (current && webcamDevices.some(d => d.deviceId === current)) select.value = current;
-    } catch (e) {
-        console.warn('Could not enumerate cameras', e);
-    }
-}
-
-async function stopWebcam() {
-    if (webcamStream) webcamStream.getTracks().forEach(t => t.stop());
-    webcamStream = null;
-    const video = $('webcamVideo');
-    if (video) video.srcObject = null;
-    $('captureWebcamBtn').disabled = true;
-    $('stopWebcamBtn').disabled = true;
-    $('startWebcamBtn').disabled = false;
-    setWebcamStatus('Camera off');
-}
-
-async function startWebcam() {
-    await stopWebcam();
-    if (!navigator.mediaDevices?.getUserMedia) {
-        return setWebcamStatus('Camera API unavailable. Open the GitHub Pages HTTPS URL in Chrome/Edge.');
-    }
-    try {
-        const deviceId = $('webcamSelect').value;
-        const constraints = {
-            audio: false,
-            video: deviceId ? {
-                deviceId: { exact: deviceId },
-                width: { ideal: 3840 },
-                height: { ideal: 2160 }
-            } : {
-                width: { ideal: 3840 },
-                height: { ideal: 2160 },
-                facingMode: 'environment'
-            }
-        };
-        webcamStream = await navigator.mediaDevices.getUserMedia(constraints);
-        $('webcamVideo').srcObject = webcamStream;
-        await $('webcamVideo').play().catch(() => {});
-        $('captureWebcamBtn').disabled = false;
-        $('stopWebcamBtn').disabled = false;
-        $('startWebcamBtn').disabled = true;
-        await listWebcams();
-        setWebcamStatus('Camera ready', true);
-    } catch (err) {
-        console.error(err);
-        setWebcamStatus(err.name === 'NotAllowedError'
-            ? 'Camera permission denied. Allow camera access and try again.'
-            : 'Could not open this camera.');
-    }
-}
-
-function captureFromWebcam() {
-    const video = $('webcamVideo');
-    if (!webcamStream || !video.videoWidth) return setWebcamStatus('Start the camera first.');
-    const c = document.createElement('canvas');
-    c.width = video.videoWidth;
-    c.height = video.videoHeight;
-    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-    loadPhotoIntoCanvas(c.toDataURL('image/jpeg', 0.95));
-    setWebcamStatus(`Captured ${c.width} × ${c.height}`, true);
-}
-
-$('webcamBtn').addEventListener('click', async () => {
-    const panel = $('webcamPanel');
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) {
-        await listWebcams();
-        await startWebcam();
-        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } else {
-        await stopWebcam();
-    }
-});
-$('startWebcamBtn').addEventListener('click', startWebcam);
-$('captureWebcamBtn').addEventListener('click', captureFromWebcam);
-$('stopWebcamBtn').addEventListener('click', stopWebcam);
-$('webcamSelect').addEventListener('change', startWebcam);
 
 // --- IMAGE LOADING & INTERACTIVE FRAMING ---
 function loadPhotoIntoCanvas(dataUrl) {
