@@ -506,7 +506,7 @@ function drawOverlay() {
     ctx.closePath();
     ctx.stroke();
 
-    // Blue Edge Midpoint Handles (Parallel Shift)
+    // Blue Edge Midpoint Handles (single-axis shift)
     getEdgeMidpoints().forEach(m => {
         ctx.fillStyle = '#3b82f6';
         ctx.strokeStyle = '#ffffff';
@@ -610,8 +610,10 @@ function handleMove(e) {
         const minY = Math.min(points[idx1].y, points[idx2].y);
         const maxY = Math.max(points[idx1].y, points[idx2].y);
 
-        dx = clamp(dx, -minX, inputCanvas.width - maxX);
-        dy = clamp(dy, -minY, inputCanvas.height - maxY);
+        // Top/bottom edge handles (0, 2) move only along Y; right/left (1, 3) only along X
+        const isHorizontalEdge = dragState.index % 2 === 0;
+        dx = isHorizontalEdge ? 0 : clamp(dx, -minX, inputCanvas.width - maxX);
+        dy = isHorizontalEdge ? clamp(dy, -minY, inputCanvas.height - maxY) : 0;
 
         points[idx1].x += dx; points[idx1].y += dy;
         points[idx2].x += dx; points[idx2].y += dy;
