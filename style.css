@@ -595,3 +595,13 @@ video#mobileVideo {
     margin-top:10px;
 }
 .camera-note { color:var(--text-muted); font-size:12px; text-align:center; margin-top:8px; }
+
+.camera-connect-panel{margin:16px 0;padding:18px;border:1px solid #ccc;border-radius:14px;background:#fff}
+.camera-connect-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.camera-connect-grid>div{padding:14px;border:1px solid #ddd;border-radius:12px}
+.camera-connect-panel button{padding:10px 14px;border-radius:9px;border:1px solid #aaa;cursor:pointer}
+.camera-connect-panel small{display:block;margin-top:9px;line-height:1.4}
+#pcCameraPreview{width:100%;max-height:55vh;object-fit:contain;background:#111;margin-top:12px;border-radius:10px}
+#cameraStatus{margin-top:10px;font-weight:600}
+.lan-url{margin-top:10px;padding:10px;background:#f4f4f4;border-radius:8px;word-break:break-all}
+.lan-help{margin-top:8px;font-size:.9em;line-height:1.45}

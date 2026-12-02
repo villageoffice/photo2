@@ -1,88 +1,69 @@
 # ProScan Smart Scanner
 
-A free, browser-based document and map scanner designed for GitHub Pages.
-
-## Main features
-
-- PC/Laptop webcam capture
-- Mobile phone camera → PC transfer using QR/PIN + WebRTC/PeerJS
-- Local image upload
-- Drag & drop and Ctrl+V image paste
-- Automatic document corner detection with OpenCV.js
-- Manual 4-corner correction with loupe
-- Perspective correction / deskew
-- Smart Crisp Scan
-- Colour Map Scan (keeps map colours)
-- High Contrast B&W
-- PNG export
-- A4 / A3 / Image-size PDF export
-- Multi-page PDF
-- Malayalam/English in-app Help
-- No paid API key and no backend required for GitHub Pages
+Free browser-based document scanner. This repository is prepared for **GitHub Pages**.
 
 ## GitHub Pages deployment
 
-1. Create a GitHub repository.
-2. Upload `index.html`, `script.js`, and `style.css` to the repository root.
-3. Commit/push to the `main` branch.
+1. Create a new GitHub repository (or open your existing repository).
+2. Extract this ZIP on your computer.
+3. Upload the **contents** of this folder to the repository root. `index.html` must be in the root, not inside another nested folder.
 4. Open **Settings → Pages**.
-5. Under Build and deployment choose **Deploy from a branch**.
-6. Choose `main` and `/(root)`, then Save.
-7. Open the generated HTTPS GitHub Pages URL.
+5. Under **Build and deployment**, choose **Deploy from a branch**.
+6. Select branch `main` and folder `/(root)`, then Save.
+7. Wait for the Pages deployment and open the HTTPS URL shown by GitHub.
 
-`server.py`, `start-proscan.bat`, and `allow-firewall.bat` are optional files for the same-Wi-Fi local PC method. GitHub Pages does not need them.
+## Features
 
-## PC webcam
+- PC/laptop webcam capture (browser camera permission required)
+- Mobile phone camera mode and PIN/QR pairing
+- Phone-to-PC photo transfer using PeerJS/WebRTC
+- Image upload, drag/drop and paste
+- Automatic document-corner detection (OpenCV.js)
+- Manual corner adjustment, rotate and perspective correction
+- Smart Crisp, Colour Map and high-contrast B&W processing
+- PNG export and multi-page PDF export
+- Malayalam help/user guide inside the application
 
-Open the site in Chrome or Edge → **🎥 PC Webcam** → Start Camera → allow permission → Capture & Scan.
+## Phone camera connection on GitHub Pages
 
-The captured frame is then processed locally by OpenCV.js.
+1. Open the deployed HTTPS GitHub Pages URL on the PC.
+2. Click **Connect Phone** and wait for the PIN/QR code.
+3. On the phone, scan the QR code or open the same GitHub Pages URL.
+4. Select **Mobile Camera Mode**, enter the PIN if requested, and allow camera access.
+5. Capture/send the photo. It will arrive in the PC browser for scanning.
 
-## Phone camera
+Both devices need internet access for the PeerJS signaling service. WebRTC attempts a direct peer-to-peer connection; depending on the networks/NAT/firewall, a relay may be used. GitHub Pages itself is a static host and does not run a local server.
 
-On the PC:
-1. Open the site.
-2. Click **📱 Connect Phone**.
-3. Scan the QR code with the phone, or open the same site on the phone and enter the PIN.
-4. Allow camera permission.
-5. Capture on the phone or use the PC remote capture button.
+## Same Wi-Fi / LAN and USB tethering (optional local mode)
 
-The project sends the full photo in small WebRTC chunks instead of one very large data message, which is more reliable for high-resolution phone images.
+GitHub Pages cannot receive files directly on your PC's private LAN address. For local-network transfer without using the GitHub-hosted page as a relay, run the optional local receiver on the PC:
 
-## Best scan results
+- Windows: double-click `start-proscan.bat`.
+- Allow the Windows Firewall prompt on **Private networks** if shown.
+- Keep phone and PC on the same Wi-Fi/LAN, then open the PC LAN address displayed by the server on the phone.
+- For USB: connect Android by cable, enable **USB tethering**, then use the PC address displayed by the receiver.
 
-- Put the paper/map flat.
-- Use even lighting.
-- Avoid shadows and glare.
-- Keep the camera parallel to the document.
-- Fill most of the camera frame.
-- For wide maps, use landscape orientation.
-- For colour maps use **Colour Map Scan**.
-- For normal documents use **Smart Crisp Scan**.
-- If automatic corners are wrong, drag the red corner handles manually.
+`server.py`, `start-proscan.bat`, and `allow-firewall.bat` are optional local-network helper files. They are not required for GitHub Pages deployment. Do not expose the local receiver to the public internet or configure router port forwarding.
 
-## Privacy
+## Important browser limitations
 
-Image processing and PDF generation happen in the browser.
+- Camera access requires a secure context: GitHub Pages HTTPS or localhost. A plain `file://` page cannot reliably access camera devices or host a phone-to-PC network receiver.
+- The GitHub Pages app loads PeerJS, QRCode, jsPDF and OpenCV.js from public CDNs. Internet access is required for those libraries and for PeerJS signaling. The scanner's image processing and exports run in the browser; photos are not uploaded to a ProScan cloud storage account.
+- A standalone HTML file can be saved and opened for basic local file/image workflows, but the GitHub Pages phone connection and local LAN receiver are not available from a double-clicked `file://` page.
 
-For phone-to-PC mode, PeerJS is used to establish the WebRTC connection. WebRTC is normally peer-to-peer, but network conditions can require a relay. Do not use the phone-link mode for highly confidential documents unless you are comfortable with that network path. For maximum local privacy, use Upload File or the optional local `server.py` method.
+## Privacy and security
 
-## External libraries
+- Use only a trusted network for the optional LAN receiver.
+- Do not share your pairing PIN.
+- WebRTC data channels are encrypted in transit. Network configuration may require a relay for connectivity.
+- Save exported PDF/PNG files to your own device. The application does not provide cloud document storage.
 
-The web version loads:
-- OpenCV.js
-- PeerJS
-- QRCode.js
-- jsPDF
+## Project files
 
-These are loaded from public CDNs and do not require an API key.
-
-## Optional local LAN mode
-
-Run `start-proscan.bat` on Windows. This starts the included local Python server and provides a QR code for the phone. This mode is useful when you want phone photos to stay on the local Wi-Fi/LAN. Keep the terminal window open while using it.
-
-## Recommended browser
-
-- Desktop: Chrome or Edge
-- Phone: Chrome on Android / Safari or Chrome on iPhone
-- Camera access requires HTTPS for the online version.
+- `index.html` — application interface and in-app help
+- `script.js` — scanner, camera pairing, image processing and export logic
+- `style.css` — interface styling
+- `server.py` — optional local LAN receiver
+- `start-proscan.bat` — Windows launcher for local mode
+- `allow-firewall.bat` — optional Windows firewall helper
+- `.nojekyll` — disables Jekyll processing on GitHub Pages

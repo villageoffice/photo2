@@ -1165,3 +1165,67 @@ $('downloadPdfBtn').addEventListener('click', () => {
 window.addEventListener('beforeunload', (e) => {
     if (pages.length) { e.preventDefault(); e.returnValue = ''; }
 });
+
+/* ProScan LAN / USB camera bridge */
+(function(){
+  const $ = id => document.getElementById(id);
+  const status = $("cameraStatus");
+  const preview = $("pcCameraPreview");
+  let stream = null;
+  function setStatus(msg){ if(status) status.textContent = msg; }
+
+  async function connectCamera(){
+    try{
+      if(stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}},
+        audio:false
+      });
+      if(preview){ preview.hidden=false; preview.srcObject=stream; }
+      setStatus("Camera connected.");
+      window.dispatchEvent(new CustomEvent("proscan-camera-ready",{detail:{stream}}));
+    }catch(e){ setStatus("Camera access failed: " + (e.message || e)); }
+  }
+
+  function openLanCamera(){
+    const host = location.hostname || "localhost";
+    const port = location.port ? ":" + location.port : "";
+    const url = location.protocol + "//" + host + port + "/?camera=1";
+    const area = $("lanQrArea");
+    if(area){
+      area.innerHTML = '<div class="lan-url"><strong>Phone URL:</strong><br><code>' +
+        url.replace(/</g,"&lt;") +
+        '</code><br><button id="copyLanUrl">Copy URL</button></div>' +
+        '<div class="lan-help">For the local PC server, replace <b>localhost</b> with the PC LAN IP, e.g. <code>192.168.1.20:8000</code>.</div>';
+      $("copyLanUrl")?.addEventListener("click", async()=>{
+        try{ await navigator.clipboard.writeText(url); setStatus("LAN camera URL copied."); }
+        catch{ setStatus("Copy failed; open the address manually."); }
+      });
+    }
+    setStatus("Open the phone URL while both devices are on the same LAN.");
+  }
+
+  $("usbCameraBtn")?.addEventListener("click", connectCamera);
+  $("lanCameraBtn")?.addEventListener("click", openLanCamera);
+
+  if(new URLSearchParams(location.search).get("camera")==="1"){
+    document.documentElement.classList.add("phone-camera-mode");
+    window.addEventListener("load", async()=>{
+      try{
+        const s = await navigator.mediaDevices.getUserMedia({
+          video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}},
+          audio:false
+        });
+        let v = document.getElementById("phoneCameraVideo");
+        if(!v){
+          v = document.createElement("video");
+          v.id="phoneCameraVideo"; v.autoplay=true; v.playsInline=true;
+          v.style.cssText="width:100%;max-height:70vh;object-fit:contain;background:#000";
+          document.body.prepend(v);
+        }
+        v.srcObject=s;
+        setStatus("Phone rear camera ready.");
+      }catch(e){ setStatus("Phone camera permission failed: " + (e.message || e)); }
+    });
+  }
+})();
