@@ -34,7 +34,10 @@
                 <input type="file" id="imageInput" accept="image/*" style="display:none;">
             </label>
 
-            <button id="openPhoneLinkBtn" class="btn primary">Connect Mobile Camera</button>
+            <button id="inboxBtn" class="btn primary">📥 Receive Folder</button>
+            <button id="nextPhotoBtn" class="btn success" hidden>Next Photo</button>
+            <span id="inboxStatus"></span>
+            <button id="openPhoneLinkBtn" class="btn">Connect Mobile Camera</button>
 
             <div class="control-group">
                 <span>Crispness:</span>
@@ -148,6 +151,20 @@
             </section>
 
             <section>
+                <h3>★ Send to PC രീതി (QR / PIN വേണ്ട)</h3>
+                <p>"Send to TV" പോലെ: ഫോണിൽ നിന്ന് ഫോട്ടോ PC-യിലേക്ക് അയക്കുക, ProScan അത് തനിയെ എടുക്കും.</p>
+                <ol>
+                    <li>ഫോണിലും ലാപ്ടോപ്പിലും സൗജന്യ <b>LocalSend</b> ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക (localsend.org). രണ്ടും ഒരേ Wi-Fi / ഹോട്ട്സ്പോട്ടിൽ ആക്കുക.</li>
+                    <li>ലാപ്ടോപ്പിൽ <b>ProScan-Inbox</b> എന്ന ഫോൾഡർ ഉണ്ടാക്കുക. LocalSend Settings-ൽ സേവ് ചെയ്യുന്ന ഫോൾഡറായി (Destination) അത് തിരഞ്ഞെടുക്കുക. വേണമെങ്കിൽ <b>Quick Save</b> ഓണാക്കുക; അപ്പോൾ ഓരോ തവണയും Accept അമർത്തേണ്ട (വിശ്വസിക്കാവുന്ന നെറ്റ്‌വർക്കിൽ മാത്രം).</li>
+                    <li>ProScan-ൽ (Chrome / Edge) <b>📥 Receive Folder</b> അമർത്തി അതേ ഫോൾഡർ തിരഞ്ഞെടുത്ത് അനുമതി നൽകുക.</li>
+                    <li>ഫോണിൽ ഫോട്ടോ എടുത്ത് <b>Share → LocalSend → ലാപ്ടോപ്പ്</b>. ഫോട്ടോ ProScan-ൽ തനിയെ തുറക്കും.</li>
+                    <li>ഒന്നിലധികം ഫോട്ടോ അയച്ചാൽ, ഓരോ പേജും Add Page / Save ചെയ്ത ശേഷം <b>Next Photo</b> അമർത്തുക.</li>
+                </ol>
+                <p>Quick Share, Bluetooth, USB വഴി അതേ ഫോൾഡറിലേക്ക് വരുന്ന ഫോട്ടോകളും എടുക്കും. ഫോട്ടോ നേരിട്ട് ഈ പേജിലേക്ക് <b>വലിച്ചിടുകയോ</b> <b>Ctrl+V</b> ചെയ്യുകയോ ആകാം. JPG / PNG മാത്രം (iPhone-ൽ Camera → Formats → Most Compatible).</p>
+                <p class="note">കണ്ടെത്തുന്നില്ലെങ്കിൽ: Windows Firewall-ൽ LocalSend അനുവദിക്കുക; ഗസ്റ്റ് / ഓഫീസ് Wi-Fi തടയുന്നുണ്ടെങ്കിൽ ഫോൺ ഹോട്ട്സ്പോട്ട് ഉപയോഗിക്കുക.</p>
+            </section>
+
+            <section>
                 <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ (വെബ്സൈറ്റ് / GitHub Pages)</h3>
                 <ol>
                     <li>ഈ സൈറ്റ് <b>https</b> ലിങ്കിൽ (ഉദാ: GitHub Pages) തുറക്കണം. കമ്പ്യൂട്ടറിൽ നിന്ന് ഫയൽ നേരിട്ട് തുറന്നാൽ QR കോഡ് ഫോണിൽ പ്രവർത്തിക്കില്ല.</li>
@@ -170,7 +187,7 @@
                     <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ഫോട്ടോ PC-യിൽ തനിയെ വരും.</li>
                 </ol>
                 <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും. PC-യിൽ പേജിന്റെ ലൈബ്രറികൾ ലോഡ് ചെയ്യാൻ ഇന്റർനെറ്റ് വേണം.</p>
-                <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
+                <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: <b>allow-firewall.bat</b> ഒരിക്കൽ ഓടിക്കുക (admin അനുമതി വേണം); QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
             </section>
 
             <section>

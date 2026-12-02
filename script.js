@@ -742,6 +742,102 @@ window.addEventListener('touchcancel', handleEnd);
 window.addEventListener('resize', refitAll);
 $('tabDesktop').addEventListener('click', refitAll);
 
+// --- RECEIVE FOLDER ("send to PC"): load photos that any transfer app saves into a folder ---
+let inboxDir = null;
+let inboxTimer = null;
+let inboxSeen = new Set();
+let inboxSizes = new Map();
+let inboxQueue = [];
+let currentDone = true; // false while a received photo is still waiting to be saved
+
+function openPhotoFile(file) {
+    const url = URL.createObjectURL(file);
+    currentDone = false;
+    switchMode('desktop');
+    loadPhotoIntoCanvas(url);
+}
+
+function updateInbox() {
+    const n = inboxQueue.length;
+    $('nextPhotoBtn').hidden = n === 0;
+    $('nextPhotoBtn').innerText = `Next Photo (${n})`;
+}
+
+function receivePhoto(file) {
+    if (currentDone && !inboxQueue.length) openPhotoFile(file);
+    else inboxQueue.push(file);
+    updateInbox();
+}
+
+$('nextPhotoBtn').addEventListener('click', () => {
+    if (inboxQueue.length) openPhotoFile(inboxQueue.shift());
+    updateInbox();
+});
+
+async function listImages(dir) {
+    const files = [];
+    for await (const entry of dir.values()) {
+        if (entry.kind === 'file' && /\.(jpe?g|png|webp|bmp)$/i.test(entry.name)) {
+            try { files.push(await entry.getFile()); } catch (err) { /* still being written */ }
+        }
+    }
+    return files.sort((a, b) => a.lastModified - b.lastModified);
+}
+
+const fileKey = (f) => `${f.name}|${f.size}|${f.lastModified}`;
+
+async function scanInbox(dir) {
+    if (dir !== inboxDir) return;
+    try {
+        for (const file of await listImages(dir)) {
+            const key = fileKey(file);
+            if (dir !== inboxDir || inboxSeen.has(key) || !file.size) continue;
+            if (inboxSizes.get(file.name) !== key) { // wait until the file stops changing
+                inboxSizes.set(file.name, key);
+                continue;
+            }
+            inboxSeen.add(key);
+            receivePhoto(file);
+        }
+        $('inboxStatus').innerText = `Watching: ${dir.name}`;
+    } catch (err) {
+        $('inboxStatus').innerText = "Cannot read folder. Choose it again.";
+    }
+    if (dir === inboxDir) inboxTimer = setTimeout(() => scanInbox(dir), 1500);
+}
+
+$('inboxBtn').addEventListener('click', async () => {
+    if (!window.showDirectoryPicker) return alert("Receive Folder works in Chrome or Edge on a computer. You can also drag a photo onto this page.");
+    try {
+        const dir = await window.showDirectoryPicker({ id: 'proscan-inbox' });
+        const existing = await listImages(dir); // photos already there are ignored
+        clearTimeout(inboxTimer);
+        inboxDir = dir;
+        inboxSeen = new Set(existing.map(fileKey));
+        inboxSizes = new Map();
+        inboxQueue = [];
+        updateInbox();
+        scanInbox(dir);
+    } catch (err) {
+        if (err.name !== 'AbortError') alert("Could not open that folder. Create a new folder such as ProScan-Inbox and choose it.");
+    }
+});
+
+// Drag and drop, or paste (Ctrl+V)
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    openPhotoFile(files.shift());
+    inboxQueue.push(...files);
+    updateInbox();
+});
+window.addEventListener('paste', (e) => {
+    const file = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
+    if (file) openPhotoFile(file);
+});
+
 // --- IMAGE PROCESSING ENGINE ---
 let sliderTimer = null;
 contrastSlider.addEventListener('input', () => {
@@ -841,6 +937,7 @@ function fileStamp() {
 }
 
 $('downloadPngBtn').addEventListener('click', () => {
+    currentDone = true;
     outputCanvas.toBlob((blob) => {
         const link = document.createElement('a');
         link.download = `ProScan-${fileStamp()}.png`;
@@ -863,6 +960,7 @@ function updatePageButtons() {
 
 $('addPageBtn').addEventListener('click', () => {
     pages.push(currentPage());
+    currentDone = true;
     updatePageButtons();
     setStatus(`Page ${pages.length} added`);
 });
@@ -892,6 +990,7 @@ $('downloadPdfBtn').addEventListener('click', () => {
         pdf.addImage(page.data, 'JPEG', (pw - page.w * k) / 2, (ph - page.h * k) / 2, page.w * k, page.h * k);
     });
     pdf.save(`ProScan-${fileStamp()}.pdf`);
+    currentDone = true;
 });
 
 window.addEventListener('beforeunload', (e) => {

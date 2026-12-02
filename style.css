@@ -546,3 +546,16 @@ video#mobileVideo {
         min-height: 300px;
     }
 }
+
+#nextPhotoBtn[hidden] {
+    display: none;
+}
+
+#inboxStatus {
+    font-size: 12px;
+    color: #34d399;
+}
+
+#inboxStatus:empty {
+    display: none;
+}
