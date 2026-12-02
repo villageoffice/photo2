@@ -7,6 +7,7 @@ let hasResult = false;
 let pages = [];
 const MAX_SIDE = 4096; // larger photos are reduced to avoid running out of memory
 const PIN_LENGTH = 6;
+const DISPLAY_MAX = 1600; // longest-side resolution of the framing canvas
 let points = [];
 let dragState = null;
 let scale = 1;
@@ -195,9 +196,9 @@ function initPcPeer() {
             } else if (data.type === 'full_photo') {
                 conn.send({ type: 'received' });
                 setPcStatus("Phone Connected! Photo received.", true);
-                loadPhotoIntoCanvas(data.image);
-                $('connectModal').style.display = 'none';
                 switchMode('desktop');
+                $('connectModal').style.display = 'none';
+                loadPhotoIntoCanvas(data.image);
             }
         });
         conn.on('close', () => {
@@ -251,14 +252,19 @@ async function startMobileCamera() {
         const stream = await navigator.mediaDevices.getUserMedia({
             video: {
                 facingMode: useFrontCam ? 'user' : 'environment',
-                width: { ideal: 3840 },
-                height: { ideal: 2160 }
+                width: { ideal: 4032 },
+                height: { ideal: 3024 },
+                aspectRatio: { ideal: 4 / 3 } // 4:3 uses more of the sensor than 16:9
             },
             audio: false
         });
         if (request !== cameraRequest) return stream.getTracks().forEach(t => t.stop());
         currentStream = stream;
         $('mobileVideo').srcObject = stream;
+        // If the camera supports zoom, start fully zoomed out
+        const track = stream.getVideoTracks()[0];
+        const zoom = track.getCapabilities ? track.getCapabilities().zoom : null;
+        if (zoom) track.applyConstraints({ advanced: [{ zoom: Math.max(zoom.min, Math.min(1, zoom.max)) }] }).catch(() => {});
         if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
     } catch (err) {
         setMobileStatus("Camera access denied. Allow camera permission and use HTTPS.");
@@ -393,6 +399,7 @@ $('imageInput').addEventListener('change', (e) => {
 
 function clearResult() {
     hasResult = false;
+    outputCanvas.removeAttribute('style');
     outputCanvas.getContext('2d').clearRect(0, 0, outputCanvas.width, outputCanvas.height);
     $('downloadPngBtn').disabled = true;
     $('addPageBtn').disabled = true;
@@ -401,12 +408,12 @@ function clearResult() {
 }
 
 function setupCanvas(newPoints) {
-    const maxWidth = 650;
-    scale = Math.min(1, maxWidth / sourceCanvas.width);
+    scale = Math.min(1, DISPLAY_MAX / Math.max(sourceCanvas.width, sourceCanvas.height));
     inputCanvas.width = Math.round(sourceCanvas.width * scale);
     inputCanvas.height = Math.round(sourceCanvas.height * scale);
     $('imgDimText').innerText = `${sourceCanvas.width} × ${sourceCanvas.height} px`;
-    points = newPoints || insetCorners(Math.min(35, inputCanvas.width / 10, inputCanvas.height / 10));
+    points = newPoints || insetCorners(Math.min(inputCanvas.width, inputCanvas.height) * 0.06);
+    fitCanvas(inputCanvas);
     drawOverlay();
 }
 
@@ -523,7 +530,7 @@ $('rotateBtn').addEventListener('click', () => {
     const imagePoints = points.map(p => ({ x: sourceCanvas.height - p.y / oldScale, y: p.x / oldScale }));
     sourceCanvas = rotated;
     clearResult();
-    const newScale = Math.min(1, 650 / sourceCanvas.width);
+    const newScale = Math.min(1, DISPLAY_MAX / Math.max(sourceCanvas.width, sourceCanvas.height));
     setupCanvas(orderCorners(imagePoints.map(p => ({ x: p.x * newScale, y: p.y * newScale }))));
 });
 
@@ -535,6 +542,39 @@ function getEdgeMidpoints() {
         { x: (points[3].x + points[0].x) / 2, y: (points[3].y + points[0].y) / 2 }
     ];
 }
+
+// --- SCREEN FITTING ---
+let fillWidth = false;
+
+// Enlarge or shrink a canvas to use all the space of its pane, keeping its shape
+function fitCanvas(canvas) {
+    const box = canvas.parentElement;
+    if (!box.clientWidth) return; // pane hidden
+    let k = box.clientWidth / canvas.width;
+    if (!fillWidth) k = Math.min(k, box.clientHeight / canvas.height);
+    canvas.style.width = `${Math.floor(canvas.width * k)}px`;
+    canvas.style.height = `${Math.floor(canvas.height * k)}px`;
+}
+
+function refitAll() {
+    if (imageLoaded) {
+        fitCanvas(inputCanvas);
+        drawOverlay();
+    }
+    if (hasResult) fitCanvas(outputCanvas);
+}
+
+function applyView() {
+    const mode = $('viewSelect').value;
+    const workspace = document.querySelector('.workspace');
+    fillWidth = $('fillWidthCheck').checked;
+    workspace.dataset.view = mode;
+    workspace.classList.toggle('fill-width', fillWidth);
+    refitAll();
+}
+
+$('viewSelect').addEventListener('change', applyView);
+$('fillWidthCheck').addEventListener('change', applyView);
 
 // Canvas pixels per on-screen pixel, so handles stay finger-sized on small screens
 function displayRatio() {
@@ -560,7 +600,7 @@ function drawOverlay() {
 
     // Green boundary lines
     ctx.strokeStyle = '#10b981';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.5 * r;
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
     for (let i = 1; i < 4; i++) ctx.lineTo(points[i].x, points[i].y);
@@ -571,7 +611,7 @@ function drawOverlay() {
     getEdgeMidpoints().forEach(m => {
         ctx.fillStyle = '#3b82f6';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * r;
         ctx.beginPath();
         ctx.arc(m.x, m.y, 7 * r, 0, Math.PI * 2);
         ctx.fill();
@@ -582,7 +622,7 @@ function drawOverlay() {
     points.forEach(p => {
         ctx.fillStyle = '#ef4444';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * r;
         ctx.beginPath();
         ctx.arc(p.x, p.y, 9 * r, 0, Math.PI * 2);
         ctx.fill();
@@ -699,8 +739,8 @@ inputCanvas.addEventListener('touchstart', handleStart, { passive: false });
 inputCanvas.addEventListener('touchmove', handleMove, { passive: false });
 window.addEventListener('touchend', handleEnd);
 window.addEventListener('touchcancel', handleEnd);
-window.addEventListener('resize', () => { if (imageLoaded) drawOverlay(); });
-$('tabDesktop').addEventListener('click', () => { if (imageLoaded) drawOverlay(); });
+window.addEventListener('resize', refitAll);
+$('tabDesktop').addEventListener('click', refitAll);
 
 // --- IMAGE PROCESSING ENGINE ---
 let sliderTimer = null;
@@ -775,6 +815,7 @@ function processDocument(mode) {
 
             cv.imshow('outputCanvas', finalOutput);
             hasResult = true;
+            fitCanvas(outputCanvas);
             $('downloadPngBtn').disabled = false;
             $('addPageBtn').disabled = false;
             updatePageButtons();

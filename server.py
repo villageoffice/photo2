@@ -29,6 +29,7 @@ img{max-width:100%;max-height:45vh;border-radius:8px}
 </style></head><body>
 <h2>ProScan Phone Camera</h2>
 <input id="code" inputmode="numeric" maxlength="6" placeholder="PC-യിലെ കോഡ്">
+<p>വീതി കൂടുതൽ കിട്ടാൻ ഫോൺ തിരശ്ചീനമായി (↔ Landscape) പിടിക്കുക. ക്യാമറയിൽ 4:3 അനുപാതവും 1x സൂമും ഉപയോഗിക്കുക.</p>
 <label>📷 ഫോട്ടോ എടുക്കുക<input type="file" accept="image/*" capture="environment"></label>
 <label class="alt">ഗാലറിയിൽ നിന്ന് തിരഞ്ഞെടുക്കുക<input type="file" accept="image/*"></label>
 <p id="status"></p><img id="preview" alt="">

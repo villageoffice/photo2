@@ -46,6 +46,16 @@
             <button id="rotateBtn" class="btn" disabled>Rotate 90°</button>
             <button id="resetBtn" class="btn" disabled>Full Image</button>
 
+            <div class="control-group">
+                <span>View:</span>
+                <select id="viewSelect">
+                    <option value="both" selected>Both</option>
+                    <option value="input">Photo only</option>
+                    <option value="output">Result only</option>
+                </select>
+                <label><input type="checkbox" id="fillWidthCheck"> Fill width</label>
+            </div>
+
             <button id="crispScanBtn" class="btn success" disabled>Smart Crisp Scan</button>
             <button id="colorScanBtn" class="btn" disabled>Colour Map Scan</button>
             <button id="bwScanBtn" class="btn" disabled>High Contrast B&W</button>
@@ -64,7 +74,7 @@
             <button id="clearPagesBtn" class="btn" hidden>Clear Pages</button>
         </div>
 
-        <div class="workspace">
+        <div class="workspace" data-view="both">
             <div class="pane">
                 <div class="pane-header">
                     <span><strong>1. Document Framing</strong> (Red: Corner | Blue: Parallel Edge)</span>
@@ -161,6 +171,16 @@
                 </ol>
                 <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും. PC-യിൽ പേജിന്റെ ലൈബ്രറികൾ ലോഡ് ചെയ്യാൻ ഇന്റർനെറ്റ് വേണം.</p>
                 <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
+            </section>
+
+            <section>
+                <h3>3B. സ്ക്രീൻ നിറഞ്ഞ് കാണാൻ</h3>
+                <ul>
+                    <li>വീതിയുള്ള രേഖകൾക്കും മാപ്പുകൾക്കും <b>ഫോൺ തിരശ്ചീനമായി (Landscape)</b> പിടിച്ച് ഫോട്ടോ എടുക്കുക.</li>
+                    <li><b>View</b>: Both, Photo only, Result only. ഒന്ന് മാത്രം തിരഞ്ഞെടുത്താൽ അത് മുഴുവൻ വീതിയും ഉപയോഗിക്കും.</li>
+                    <li><b>Fill width</b>: ചിത്രം പാളിയുടെ മുഴുവൻ വീതിയിൽ വലുതാക്കും; താഴെ ഭാഗം കാണാൻ സ്ക്രോൾ ചെയ്യുക.</li>
+                    <li>ചിത്രം ചരിഞ്ഞാണ് വന്നതെങ്കിൽ <b>Rotate 90°</b> ഉപയോഗിക്കുക.</li>
+                </ul>
             </section>
 
             <section>

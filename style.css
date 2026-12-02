@@ -490,3 +490,59 @@ video#mobileVideo {
     gap: 6px;
     justify-content: center;
 }
+
+/* Use the whole PC screen */
+.workspace {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+}
+
+.workspace[data-view="input"],
+.workspace[data-view="output"] {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace[data-view="input"] .pane:nth-child(2),
+.workspace[data-view="output"] .pane:nth-child(1) {
+    display: none;
+}
+
+.pane {
+    padding: 10px;
+    min-width: 0;
+}
+
+.canvas-wrapper {
+    height: calc(100vh - 260px);
+    min-height: 420px;
+}
+
+.workspace.fill-width .canvas-wrapper {
+    height: auto;
+    align-items: flex-start;
+}
+
+#inputCanvas,
+#outputCanvas {
+    max-width: none;
+    max-height: none;
+    flex-shrink: 0;
+}
+
+/* before a picture is loaded */
+#inputCanvas:not([style]),
+#outputCanvas:not([style]) {
+    max-width: 100%;
+}
+
+@media (max-width: 900px) {
+    .workspace {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .canvas-wrapper {
+        height: 65vh;
+        min-height: 300px;
+    }
+}
