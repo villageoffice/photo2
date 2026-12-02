@@ -92,94 +92,10 @@ async function detectLanServer() {
         const res = await fetch('/api/info', { headers: lanHeaders });
         if (!res.ok) return;
         lanInfo = await res.json();
-        $('launcherBtn').hidden = true;      // server is already running
-        $('launcherFromModal').hidden = true;
         pollLanPhotos();
     } catch (err) { /* ordinary web server: use the internet link instead */ }
 }
 const lanReady = detectLanServer();
-
-// --- PC SERVER LAUNCHER (Windows .bat / Linux & macOS .sh) ---
-// A web page cannot start programs on the PC. The button hands out a small launcher file instead:
-// opened once, it fetches ProScan from this same site and runs server.py.
-const LAUNCH_FILES = {
-    win: ['server.py', 'index.html', 'script.js', 'style.css', 'start-proscan.bat', 'allow-firewall.bat'],
-    nix: ['server.py', 'index.html', 'script.js', 'style.css', 'start-proscan.sh', 'allow-firewall.sh']
-};
-
-function siteBase() { // folder URL this page is served from; null for file:// or the local server
-    if (!/^https?:$/.test(location.protocol) || ['localhost', '127.0.0.1'].includes(location.hostname)) return null;
-    const base = location.origin + location.pathname.replace(/[^/]*$/, '');
-    return /^https?:\/\/[\w\-.~:\/%@]+$/.test(base) ? base : null;
-}
-
-function buildLauncher(os, base) {
-    if (os === 'win') {
-        const list = LAUNCH_FILES.win.map(f => `'${f}'`).join(',');
-        const url = base.replace(/%/g, '%%'); // % is special inside .bat files
-        return [
-            '@echo off', 'setlocal', 'title ProScan Studio Launcher',
-            'cd /d "%~dp0"', 'if not exist ProScan mkdir ProScan', 'cd ProScan',
-            'echo Downloading ProScan files (internet needed)...',
-            `powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; foreach($f in ${list}){ Invoke-WebRequest -UseBasicParsing -Uri ('${url}'+$f) -OutFile $f }; foreach($f in 'start-proscan.bat','allow-firewall.bat'){ (Get-Content $f) | Set-Content $f }"`,
-            'if errorlevel 1 (',
-            '  if exist server.py (',
-            '    echo Download failed. Using the files already in this folder.',
-            '  ) else (',
-            '    echo Download failed. Check the internet connection and run this file again.',
-            '    pause',
-            '    exit /b 1',
-            '  )',
-            ')',
-            'call start-proscan.bat', ''
-        ].join('\r\n'); // .bat files need Windows line endings
-    }
-    const list = LAUNCH_FILES.nix.join(' ');
-    return [
-        '#!/usr/bin/env bash',
-        '# ProScan Studio launcher (Linux / macOS). Run:  bash ProScan-Launcher.sh',
-        'cd "$(dirname "$0")" || exit 1',
-        `BASE="${base}"`,
-        'mkdir -p ProScan && cd ProScan || exit 1',
-        'echo "Downloading ProScan files (internet needed)..."',
-        'fetch() { if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$2"; elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$2"; else return 1; fi; }',
-        `for f in ${list}; do fetch "$BASE$f" "$f" || echo "Could not download $f"; done`,
-        '[ -f server.py ] || { echo "server.py is missing. Check the internet connection and run again."; exit 1; }',
-        'exec bash start-proscan.sh', ''
-    ].join('\n');
-}
-
-function downloadLauncher(os) {
-    const base = siteBase();
-    if (!base) return;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([buildLauncher(os, base)], { type: 'application/octet-stream' }));
-    link.download = os === 'win' ? 'ProScan-Launcher.bat' : 'ProScan-Launcher.sh';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
-}
-
-function openLauncherModal() {
-    const base = siteBase();
-    const isWin = /Win/i.test(navigator.platform || navigator.userAgent);
-    $('dlWinBtn').classList.toggle('primary', isWin);
-    $('dlNixBtn').classList.toggle('primary', !isWin);
-    $('dlWinBtn').disabled = $('dlNixBtn').disabled = !base;
-    $('launcherNote').innerText = base ? '' :
-        'ഈ പേജ് ഓൺലൈൻ (GitHub Pages) ലിങ്കിൽ തുറന്നാൽ മാത്രമേ launcher ഉണ്ടാക്കാൻ കഴിയൂ. ZIP ഉപയോഗിക്കുന്നെങ്കിൽ start-proscan.bat (Windows) അല്ലെങ്കിൽ start-proscan.sh (Linux / Mac) ഓടിക്കുക.';
-    $('launcherModal').style.display = 'flex';
-}
-
-$('launcherBtn').addEventListener('click', openLauncherModal);
-$('launcherFromModal').addEventListener('click', () => {
-    $('connectModal').style.display = 'none';
-    openLauncherModal();
-});
-$('dlWinBtn').addEventListener('click', () => downloadLauncher('win'));
-$('dlNixBtn').addEventListener('click', () => downloadLauncher('nix'));
-$('closeLauncherBtn').addEventListener('click', () => { $('launcherModal').style.display = 'none'; });
 
 function showLanLink(index = 0) {
     const { urls, code } = lanInfo;
@@ -273,16 +189,50 @@ function initPcPeer() {
             setPcStatus("Phone Connected! Live feed active.", true);
             $('liveFeedBox').style.display = 'block';
         });
-        conn.on('data', (data) => {
-            if (!data || typeof data.image !== 'string' || !data.image.startsWith('data:image/')) return;
-            if (data.type === 'preview') {
+        let incomingPhoto = null;
+        conn.on('data', async (data) => {
+            if (!data) return;
+
+            // Small live preview messages
+            if (data.type === 'preview' && typeof data.image === 'string') {
                 $('remotePreviewImg').src = data.image;
-            } else if (data.type === 'full_photo') {
-                conn.send({ type: 'received' });
-                setPcStatus("Phone Connected! Photo received.", true);
-                switchMode('desktop');
-                $('connectModal').style.display = 'none';
-                loadPhotoIntoCanvas(data.image);
+                return;
+            }
+
+            // Chunked full-resolution photo transfer
+            if (data.type === 'photo_start') {
+                incomingPhoto = {
+                    mime: data.mime || 'image/jpeg',
+                    total: Number(data.total) || 0,
+                    received: 0,
+                    chunks: [],
+                    width: Number(data.width) || 0,
+                    height: Number(data.height) || 0
+                };
+                setPcStatus(`Receiving photo… 0%`, true);
+                return;
+            }
+
+            if (data.type === 'photo_chunk' && incomingPhoto) {
+                const chunk = data.chunk instanceof ArrayBuffer
+                    ? data.chunk
+                    : data.chunk?.buffer instanceof ArrayBuffer ? data.chunk.buffer : null;
+                if (!chunk) return;
+                incomingPhoto.chunks.push(chunk);
+                incomingPhoto.received += chunk.byteLength;
+                const pct = incomingPhoto.total ? Math.min(100, Math.round(incomingPhoto.received / incomingPhoto.total * 100)) : 0;
+                setPcStatus(`Receiving photo… ${pct}%`, true);
+
+                if (incomingPhoto.received >= incomingPhoto.total) {
+                    const blob = new Blob(incomingPhoto.chunks, { type: incomingPhoto.mime });
+                    const url = URL.createObjectURL(blob);
+                    incomingPhoto = null;
+                    conn.send({ type: 'received' });
+                    setPcStatus("Phone Connected! Photo received.", true);
+                    switchMode('desktop');
+                    $('connectModal').style.display = 'none';
+                    loadPhotoIntoCanvas(url);
+                }
             }
         });
         conn.on('close', () => {
@@ -336,8 +286,8 @@ async function startMobileCamera() {
         const stream = await navigator.mediaDevices.getUserMedia({
             video: {
                 facingMode: useFrontCam ? 'user' : 'environment',
-                width: { ideal: 4032 },
-                height: { ideal: 3024 },
+                width: { ideal: 4032, min: 1280 },
+                height: { ideal: 3024, min: 720 },
                 aspectRatio: { ideal: 4 / 3 } // 4:3 uses more of the sensor than 16:9
             },
             audio: false
@@ -425,20 +375,49 @@ function startStreamingPreview() {
     }, 350);
 }
 
-function captureAndSendFullPhoto() {
+async function captureAndSendFullPhoto() {
     const video = $('mobileVideo');
     if (!mobileConn || !mobileConn.open) return setMobileStatus("Not connected. Enter the PIN and tap Connect.");
     if (video.videoWidth === 0) return setMobileStatus("Camera is not ready.");
     if (Date.now() < sendingUntil) return;
 
+    // Keep the original camera aspect ratio, but cap transfer size for reliable WebRTC delivery.
+    const maxSide = 3200;
+    const k = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
     const fullCanvas = document.createElement('canvas');
-    fullCanvas.width = video.videoWidth;
-    fullCanvas.height = video.videoHeight;
-    fullCanvas.getContext('2d').drawImage(video, 0, 0);
+    fullCanvas.width = Math.max(1, Math.round(video.videoWidth * k));
+    fullCanvas.height = Math.max(1, Math.round(video.videoHeight * k));
+    fullCanvas.getContext('2d').drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
 
-    sendingUntil = Date.now() + 20000;
-    setMobileStatus("Sending full-res photo to PC...", true);
-    mobileConn.send({ type: 'full_photo', image: fullCanvas.toDataURL('image/jpeg', 0.95) });
+    const blob = await new Promise(resolve => fullCanvas.toBlob(resolve, 'image/jpeg', 0.90));
+    if (!blob) return setMobileStatus("Could not create photo.");
+    const buffer = await blob.arrayBuffer();
+
+    sendingUntil = Date.now() + 30000;
+    setMobileStatus("Sending photo to PC… 0%", true);
+
+    // DataChannel messages are kept small to avoid browser/WebRTC message-size failures.
+    const CHUNK = 64 * 1024;
+    mobileConn.send({
+        type: 'photo_start',
+        mime: blob.type,
+        total: buffer.byteLength,
+        width: fullCanvas.width,
+        height: fullCanvas.height
+    });
+
+    for (let offset = 0; offset < buffer.byteLength; offset += CHUNK) {
+        if (!mobileConn || !mobileConn.open) {
+            setMobileStatus("Connection lost while sending.");
+            return;
+        }
+        const end = Math.min(offset + CHUNK, buffer.byteLength);
+        mobileConn.send({ type: 'photo_chunk', chunk: buffer.slice(offset, end) });
+        const pct = Math.round(end / buffer.byteLength * 100);
+        if (pct % 10 === 0 || end === buffer.byteLength) setMobileStatus(`Sending photo… ${pct}%`, true);
+        // Yield so the browser can flush the data channel.
+        await new Promise(r => setTimeout(r, 0));
+    }
 }
 
 $('mobileShutterBtn').addEventListener('click', captureAndSendFullPhoto);
@@ -450,6 +429,112 @@ if (urlParams.has('pin')) {
     $('mobilePinInput').value = urlParams.get('pin').toUpperCase();
     setTimeout(connectToPC, 600);
 }
+
+
+// --- PC / LAPTOP WEBCAM ---
+let webcamStream = null;
+let webcamDevices = [];
+
+function setWebcamStatus(text, ok = false) {
+    const el = $('webcamStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = ok ? '#34d399' : '#38bdf8';
+}
+
+async function listWebcams() {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        webcamDevices = devices.filter(d => d.kind === 'videoinput');
+        const select = $('webcamSelect');
+        if (!select) return;
+        const current = select.value;
+        select.innerHTML = '';
+        webcamDevices.forEach((d, i) => {
+            const option = document.createElement('option');
+            option.value = d.deviceId;
+            option.textContent = d.label || `Camera ${i + 1}`;
+            select.appendChild(option);
+        });
+        if (current && webcamDevices.some(d => d.deviceId === current)) select.value = current;
+    } catch (e) {
+        console.warn('Could not enumerate cameras', e);
+    }
+}
+
+async function stopWebcam() {
+    if (webcamStream) webcamStream.getTracks().forEach(t => t.stop());
+    webcamStream = null;
+    const video = $('webcamVideo');
+    if (video) video.srcObject = null;
+    $('captureWebcamBtn').disabled = true;
+    $('stopWebcamBtn').disabled = true;
+    $('startWebcamBtn').disabled = false;
+    setWebcamStatus('Camera off');
+}
+
+async function startWebcam() {
+    await stopWebcam();
+    if (!navigator.mediaDevices?.getUserMedia) {
+        return setWebcamStatus('Camera API unavailable. Open the GitHub Pages HTTPS URL in Chrome/Edge.');
+    }
+    try {
+        const deviceId = $('webcamSelect').value;
+        const constraints = {
+            audio: false,
+            video: deviceId ? {
+                deviceId: { exact: deviceId },
+                width: { ideal: 3840 },
+                height: { ideal: 2160 }
+            } : {
+                width: { ideal: 3840 },
+                height: { ideal: 2160 },
+                facingMode: 'environment'
+            }
+        };
+        webcamStream = await navigator.mediaDevices.getUserMedia(constraints);
+        $('webcamVideo').srcObject = webcamStream;
+        await $('webcamVideo').play().catch(() => {});
+        $('captureWebcamBtn').disabled = false;
+        $('stopWebcamBtn').disabled = false;
+        $('startWebcamBtn').disabled = true;
+        await listWebcams();
+        setWebcamStatus('Camera ready', true);
+    } catch (err) {
+        console.error(err);
+        setWebcamStatus(err.name === 'NotAllowedError'
+            ? 'Camera permission denied. Allow camera access and try again.'
+            : 'Could not open this camera.');
+    }
+}
+
+function captureFromWebcam() {
+    const video = $('webcamVideo');
+    if (!webcamStream || !video.videoWidth) return setWebcamStatus('Start the camera first.');
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    loadPhotoIntoCanvas(c.toDataURL('image/jpeg', 0.95));
+    setWebcamStatus(`Captured ${c.width} × ${c.height}`, true);
+}
+
+$('webcamBtn').addEventListener('click', async () => {
+    const panel = $('webcamPanel');
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+        await listWebcams();
+        await startWebcam();
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+        await stopWebcam();
+    }
+});
+$('startWebcamBtn').addEventListener('click', startWebcam);
+$('captureWebcamBtn').addEventListener('click', captureFromWebcam);
+$('stopWebcamBtn').addEventListener('click', stopWebcam);
+$('webcamSelect').addEventListener('change', startWebcam);
 
 // --- IMAGE LOADING & INTERACTIVE FRAMING ---
 function loadPhotoIntoCanvas(dataUrl) {
