@@ -1,8 +1,12 @@
 // --- STATE VARIABLES ---
 let cvReady = false;
 let imageLoaded = false;
-let imgElement = new Image();
+let sourceCanvas = document.createElement('canvas'); // working image (full resolution)
 let lastMode = 'crisp';
+let hasResult = false;
+let pages = [];
+const MAX_SIDE = 4096; // larger photos are reduced to avoid running out of memory
+const PIN_LENGTH = 6;
 let points = [];
 let dragState = null;
 let scale = 1;
@@ -15,6 +19,8 @@ const ctx = inputCanvas.getContext('2d');
 const loupeCtx = loupeCanvas.getContext('2d');
 const contrastSlider = document.getElementById('contrastSlider');
 const contrastVal = document.getElementById('contrastVal');
+const $ = (id) => document.getElementById(id);
+const setStatus = (text) => { $('scanStatusText').innerText = text; };
 
 // --- OPENCV INITIALIZATION ---
 function markCvReady() {
@@ -23,6 +29,7 @@ function markCvReady() {
     cvStatus.innerText = "Engine Ready";
     cvStatus.classList.add('ready');
     checkEnableButtons();
+    if (imageLoaded) autoDetectCorners();
 }
 
 var Module = { onRuntimeInitialized: markCvReady };
@@ -34,92 +41,121 @@ const checkCvInterval = setInterval(() => {
 }, 300);
 
 function checkEnableButtons() {
-    if (cvReady && imageLoaded) {
-        document.getElementById('crispScanBtn').disabled = false;
-        document.getElementById('bwScanBtn').disabled = false;
-    }
+    ['rotateBtn', 'resetBtn'].forEach(id => $(id).disabled = !imageLoaded);
+    ['autoDetectBtn', 'crispScanBtn', 'colorScanBtn', 'bwScanBtn'].forEach(id => $(id).disabled = !(cvReady && imageLoaded));
 }
 
 // --- TAB / VIEW SWITCHING ---
-const desktopView = document.getElementById('desktopView');
-const mobileView = document.getElementById('mobileView');
-const tabDesktop = document.getElementById('tabDesktop');
-const tabMobile = document.getElementById('tabMobile');
+const views = {
+    desktop: { view: $('desktopView'), tab: $('tabDesktop'), display: 'block' },
+    mobile: { view: $('mobileView'), tab: $('tabMobile'), display: 'flex' },
+    help: { view: $('helpView'), tab: $('tabHelp'), display: 'block' }
+};
 
 function switchMode(mode) {
-    if (mode === 'mobile') {
-        desktopView.style.display = 'none';
-        mobileView.style.display = 'flex';
-        tabMobile.classList.add('active');
-        tabDesktop.classList.remove('active');
-        startMobileCamera();
-    } else {
-        mobileView.style.display = 'none';
-        desktopView.style.display = 'block';
-        tabDesktop.classList.add('active');
-        tabMobile.classList.remove('active');
-    }
+    Object.entries(views).forEach(([name, v]) => {
+        v.view.style.display = name === mode ? v.display : 'none';
+        v.tab.classList.toggle('active', name === mode);
+    });
+    if (mode === 'mobile') startMobileCamera();
+    else stopMobileCamera();
 }
 
-tabDesktop.addEventListener('click', () => switchMode('desktop'));
-tabMobile.addEventListener('click', () => switchMode('mobile'));
-
-// Auto-detect URL ?pin=XXXX for instant QR launch
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.has('pin')) {
-    switchMode('mobile');
-    document.getElementById('mobilePinInput').value = urlParams.get('pin').toUpperCase();
-    setTimeout(() => connectToPC(), 600);
-}
+Object.keys(views).forEach(name => views[name].tab.addEventListener('click', () => switchMode(name)));
 
 // --- PEERJS WI-FI CAMERA LINK (PC SIDE) ---
 let pcPeer = null;
 let pcConn = null;
 let generatedPin = '';
 
-document.getElementById('openPhoneLinkBtn').addEventListener('click', () => {
-    document.getElementById('connectModal').style.display = 'flex';
+function setPcStatus(text, ok) {
+    const el = $('pcConnStatus');
+    el.innerText = text;
+    el.classList.toggle('ok', !!ok);
+}
+
+$('openPhoneLinkBtn').addEventListener('click', () => {
+    $('connectModal').style.display = 'flex';
     if (!pcPeer) initPcPeer();
 });
 
-document.getElementById('closeModalBtn').addEventListener('click', () => {
-    document.getElementById('connectModal').style.display = 'none';
+$('closeModalBtn').addEventListener('click', () => {
+    $('connectModal').style.display = 'none';
 });
 
-function initPcPeer() {
+function randomPin() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    generatedPin = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    document.getElementById('pcPinDisplay').innerText = generatedPin;
+    const values = crypto.getRandomValues(new Uint32Array(PIN_LENGTH));
+    return Array.from(values, v => chars[v % chars.length]).join('');
+}
 
-    const joinUrl = `${window.location.origin}${window.location.pathname}?pin=${generatedPin}`;
-    document.getElementById('qrcode').innerHTML = '';
-    new QRCode(document.getElementById('qrcode'), { text: joinUrl, width: 150, height: 150 });
+function initPcPeer() {
+    if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
+        return setPcStatus("Could not load connection library. Check internet and reload.");
+    }
+    generatedPin = randomPin();
+    $('pcPinDisplay').innerText = generatedPin;
 
-    pcPeer = new Peer('proscan-' + generatedPin);
-    pcPeer.on('open', () => {
-        document.getElementById('pcConnStatus').innerText = "Ready! Scan QR or enter PIN on phone.";
+    $('qrcode').innerHTML = '';
+    if (location.protocol === 'file:') {
+        setPcStatus("Open this site from an https link to use the phone camera.");
+    } else {
+        const joinUrl = `${location.origin}${location.pathname}?pin=${generatedPin}`;
+        new QRCode($('qrcode'), { text: joinUrl, width: 150, height: 150 });
+        setPcStatus("Preparing connection...");
+    }
+
+    const peer = new Peer('proscan-' + generatedPin);
+    pcPeer = peer;
+    peer.on('open', () => {
+        if (!pcConn) setPcStatus("Ready! Scan QR or enter PIN on phone.");
     });
-    pcPeer.on('connection', (conn) => {
+    peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') { // PIN already in use: make a new one
+            peer.destroy();
+            initPcPeer();
+            return;
+        }
+        setPcStatus(`Connection error (${err.type}). Close and open this window again.`);
+        if (peer.destroyed || !pcConn) { peer.destroy(); pcPeer = null; }
+    });
+    peer.on('disconnected', () => {
+        if (!peer.destroyed) peer.reconnect();
+    });
+    peer.on('connection', (conn) => {
+        if (pcConn && pcConn.open) { // only one phone at a time
+            conn.on('open', () => conn.close());
+            return;
+        }
         pcConn = conn;
-        const statusEl = document.getElementById('pcConnStatus');
-        statusEl.innerText = "Phone Connected! Live feed active.";
-        statusEl.style.setProperty('color', '#34d399', 'important');
-        document.getElementById('liveFeedBox').style.display = 'block';
-
+        conn.on('open', () => {
+            setPcStatus("Phone Connected! Live feed active.", true);
+            $('liveFeedBox').style.display = 'block';
+        });
         conn.on('data', (data) => {
+            if (!data || typeof data.image !== 'string' || !data.image.startsWith('data:image/')) return;
             if (data.type === 'preview') {
-                document.getElementById('remotePreviewImg').src = data.image;
+                $('remotePreviewImg').src = data.image;
             } else if (data.type === 'full_photo') {
+                conn.send({ type: 'received' });
+                setPcStatus("Phone Connected! Photo received.", true);
                 loadPhotoIntoCanvas(data.image);
-                document.getElementById('connectModal').style.display = 'none';
+                $('connectModal').style.display = 'none';
+                switchMode('desktop');
             }
+        });
+        conn.on('close', () => {
+            if (pcConn !== conn) return;
+            pcConn = null;
+            $('liveFeedBox').style.display = 'none';
+            setPcStatus("Phone disconnected. Scan QR or enter PIN again.");
         });
     });
 }
 
-document.getElementById('remoteCaptureBtn').addEventListener('click', () => {
-    if (pcConn) {
-        document.getElementById('pcConnStatus').innerText = "Capturing full-resolution photo...";
+$('remoteCaptureBtn').addEventListener('click', () => {
+    if (pcConn && pcConn.open) {
+        setPcStatus("Capturing full-resolution photo...", true);
         pcConn.send({ type: 'trigger_capture' });
     }
 });
@@ -130,13 +166,33 @@ let mobileConn = null;
 let currentStream = null;
 let useFrontCam = false;
 let previewTimer = null;
+let sendingUntil = 0;
+let cameraRequest = 0;
+let wakeLock = null;
+
+function setMobileStatus(text, ok) {
+    const el = $('mobileConnStatus');
+    el.innerText = text;
+    el.classList.toggle('ok', !!ok);
+}
+
+function stopMobileCamera() {
+    cameraRequest++;
+    if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+    currentStream = null;
+    $('mobileVideo').srcObject = null;
+    if (wakeLock) wakeLock.release().catch(() => {});
+    wakeLock = null;
+}
 
 async function startMobileCamera() {
-    if (currentStream) {
-        currentStream.getTracks().forEach(t => t.stop());
+    stopMobileCamera();
+    const request = cameraRequest;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return setMobileStatus("Camera not available. Use an HTTPS link in Chrome / Safari.");
     }
     try {
-        currentStream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
             video: {
                 facingMode: useFrontCam ? 'user' : 'environment',
                 width: { ideal: 3840 },
@@ -144,113 +200,271 @@ async function startMobileCamera() {
             },
             audio: false
         });
-        document.getElementById('mobileVideo').srcObject = currentStream;
+        if (request !== cameraRequest) return stream.getTracks().forEach(t => t.stop());
+        currentStream = stream;
+        $('mobileVideo').srcObject = stream;
+        if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
     } catch (err) {
-        document.getElementById('mobileConnStatus').innerText = "Camera access denied. Use HTTPS link.";
+        setMobileStatus("Camera access denied. Allow camera permission and use HTTPS.");
     }
 }
 
-document.getElementById('switchCamBtn').addEventListener('click', () => {
+$('switchCamBtn').addEventListener('click', () => {
     useFrontCam = !useFrontCam;
     startMobileCamera();
 });
 
 function connectToPC() {
-    const pin = document.getElementById('mobilePinInput').value.trim().toUpperCase();
-    if (pin.length !== 4) return alert("Enter 4-character PIN");
+    const pin = $('mobilePinInput').value.trim().toUpperCase();
+    if (pin.length !== PIN_LENGTH) return alert(`Enter ${PIN_LENGTH}-character PIN`);
+    if (typeof Peer === 'undefined') return setMobileStatus("Could not load connection library. Check internet.");
 
-    document.getElementById('mobileConnStatus').innerText = "Connecting to PC...";
-    mobilePeer = new Peer();
-    mobilePeer.on('open', () => {
-        mobileConn = mobilePeer.connect('proscan-' + pin, { reliable: true });
-        mobileConn.on('open', () => {
-            const mStatus = document.getElementById('mobileConnStatus');
-            mStatus.innerText = "Connected to PC!";
-            mStatus.style.color = "#34d399";
+    if (mobilePeer) mobilePeer.destroy();
+    clearInterval(previewTimer);
+    setMobileStatus("Connecting to PC...");
+
+    const peer = new Peer();
+    mobilePeer = peer;
+    peer.on('error', (err) => {
+        if (peer !== mobilePeer) return;
+        setMobileStatus(err.type === 'peer-unavailable'
+            ? "PIN not found. Check the PIN on the PC."
+            : `Connection error (${err.type}). Tap Connect again.`);
+    });
+    peer.on('open', () => {
+        if (peer !== mobilePeer || mobileConn?.peer === 'proscan-' + pin && mobileConn.open) return;
+        const conn = peer.connect('proscan-' + pin, { reliable: true });
+        mobileConn = conn;
+        conn.on('open', () => {
+            setMobileStatus("Connected to PC!", true);
+            sendingUntil = 0;
             startStreamingPreview();
         });
-        mobileConn.on('data', (data) => {
+        conn.on('data', (data) => {
             if (data.type === 'trigger_capture') {
                 captureAndSendFullPhoto();
+            } else if (data.type === 'received') {
+                sendingUntil = 0;
+                setMobileStatus("Sent! Ready for next scan.", true);
             }
+        });
+        conn.on('close', () => {
+            if (conn !== mobileConn) return;
+            clearInterval(previewTimer);
+            setMobileStatus("Disconnected from PC. Tap Connect again.");
         });
     });
 }
 
-document.getElementById('mobileConnectBtn').addEventListener('click', connectToPC);
+$('mobileConnectBtn').addEventListener('click', connectToPC);
 
 function startStreamingPreview() {
-    if (previewTimer) clearInterval(previewTimer);
-    const video = document.getElementById('mobileVideo');
+    clearInterval(previewTimer);
+    const video = $('mobileVideo');
     const pCanvas = document.createElement('canvas');
     const pCtx = pCanvas.getContext('2d');
 
     previewTimer = setInterval(() => {
-        if (!mobileConn || !mobileConn.open || video.videoWidth === 0) return;
+        // Pause preview while a full photo is on its way
+        if (!mobileConn || !mobileConn.open || video.videoWidth === 0 || Date.now() < sendingUntil) return;
         pCanvas.width = 360;
-        pCanvas.height = (video.videoHeight / video.videoWidth) * 360;
+        pCanvas.height = Math.round((video.videoHeight / video.videoWidth) * 360);
         pCtx.drawImage(video, 0, 0, pCanvas.width, pCanvas.height);
         mobileConn.send({ type: 'preview', image: pCanvas.toDataURL('image/jpeg', 0.5) });
     }, 350);
 }
 
 function captureAndSendFullPhoto() {
-    const video = document.getElementById('mobileVideo');
-    if (video.videoWidth === 0) return;
+    const video = $('mobileVideo');
+    if (!mobileConn || !mobileConn.open) return setMobileStatus("Not connected. Enter the PIN and tap Connect.");
+    if (video.videoWidth === 0) return setMobileStatus("Camera is not ready.");
+    if (Date.now() < sendingUntil) return;
+
     const fullCanvas = document.createElement('canvas');
     fullCanvas.width = video.videoWidth;
     fullCanvas.height = video.videoHeight;
     fullCanvas.getContext('2d').drawImage(video, 0, 0);
 
-    const highResData = fullCanvas.toDataURL('image/jpeg', 0.95);
-    if (mobileConn && mobileConn.open) {
-        document.getElementById('mobileConnStatus').innerText = "Sending full-res photo to PC...";
-        mobileConn.send({ type: 'full_photo', image: highResData });
-        setTimeout(() => {
-            document.getElementById('mobileConnStatus').innerText = "Sent! Ready for next scan.";
-        }, 1000);
-    }
+    sendingUntil = Date.now() + 20000;
+    setMobileStatus("Sending full-res photo to PC...", true);
+    mobileConn.send({ type: 'full_photo', image: fullCanvas.toDataURL('image/jpeg', 0.95) });
 }
 
-document.getElementById('mobileShutterBtn').addEventListener('click', captureAndSendFullPhoto);
+$('mobileShutterBtn').addEventListener('click', captureAndSendFullPhoto);
+
+// Auto-detect URL ?pin=XXXXXX for instant QR launch
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.has('pin')) {
+    switchMode('mobile');
+    $('mobilePinInput').value = urlParams.get('pin').toUpperCase();
+    setTimeout(connectToPC, 600);
+}
 
 // --- IMAGE LOADING & INTERACTIVE FRAMING ---
 function loadPhotoIntoCanvas(dataUrl) {
-    imgElement.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+        const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+        sourceCanvas.width = Math.round(img.width * k);
+        sourceCanvas.height = Math.round(img.height * k);
+        const sctx = sourceCanvas.getContext('2d');
+        sctx.fillStyle = '#fff'; // transparent PNGs become white, not black
+        sctx.fillRect(0, 0, sourceCanvas.width, sourceCanvas.height);
+        sctx.drawImage(img, 0, 0, sourceCanvas.width, sourceCanvas.height);
         imageLoaded = true;
-        document.getElementById('imgDimText').innerText = `${imgElement.width} × ${imgElement.height} px`;
+        clearResult();
         setupCanvas();
         checkEnableButtons();
+        if (cvReady) autoDetectCorners();
     };
-    imgElement.src = dataUrl;
+    img.onerror = () => alert("This image format could not be opened. Please use JPG or PNG.");
+    img.src = dataUrl;
 }
 
-document.getElementById('imageInput').addEventListener('change', (e) => {
+$('imageInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => loadPhotoIntoCanvas(ev.target.result);
     reader.readAsDataURL(file);
+    e.target.value = ''; // allow selecting the same file again
 });
 
-function setupCanvas() {
-    const maxWidth = 650;
-    scale = imgElement.width > maxWidth ? maxWidth / imgElement.width : 1;
-    inputCanvas.width = imgElement.width * scale;
-    inputCanvas.height = imgElement.height * scale;
+function clearResult() {
+    hasResult = false;
+    outputCanvas.getContext('2d').clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+    $('downloadPngBtn').disabled = true;
+    $('addPageBtn').disabled = true;
+    updatePageButtons();
+    setStatus("Ready");
+}
 
+function setupCanvas(newPoints) {
+    const maxWidth = 650;
+    scale = Math.min(1, maxWidth / sourceCanvas.width);
+    inputCanvas.width = Math.round(sourceCanvas.width * scale);
+    inputCanvas.height = Math.round(sourceCanvas.height * scale);
+    $('imgDimText').innerText = `${sourceCanvas.width} × ${sourceCanvas.height} px`;
+    points = newPoints || insetCorners(Math.min(35, inputCanvas.width / 10, inputCanvas.height / 10));
+    drawOverlay();
+}
+
+function insetCorners(pad) {
     const w = inputCanvas.width;
     const h = inputCanvas.height;
-    const pad = 35;
-
-    points = [
+    return [
         { x: pad, y: pad },
         { x: w - pad, y: pad },
         { x: w - pad, y: h - pad },
         { x: pad, y: h - pad }
     ];
-    drawOverlay();
 }
+
+// Order as top-left, top-right, bottom-right, bottom-left
+function orderCorners(pts) {
+    const cx = pts.reduce((a, p) => a + p.x, 0) / 4;
+    const cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+    const sorted = [...pts].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    let first = 0;
+    sorted.forEach((p, i) => { if (p.x + p.y < sorted[first].x + sorted[first].y) first = i; });
+    return sorted.map((_, i) => sorted[(first + i) % 4]);
+}
+
+function isConvexQuad(p) {
+    const turns = p.map((a, i) => {
+        const b = p[(i + 1) % 4], c = p[(i + 2) % 4];
+        return Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+    });
+    return turns.every(t => t !== 0 && t === turns[0]);
+}
+
+function autoDetectCorners() {
+    if (!cvReady || !imageLoaded) return false;
+    const k = Math.min(1, 800 / Math.max(sourceCanvas.width, sourceCanvas.height));
+    const small = document.createElement('canvas');
+    small.width = Math.round(sourceCanvas.width * k);
+    small.height = Math.round(sourceCanvas.height * k);
+    small.getContext('2d').drawImage(sourceCanvas, 0, 0, small.width, small.height);
+
+    const mats = [];
+    const keep = (m) => { mats.push(m); return m; };
+    let best = null;
+    try {
+        const src = keep(cv.imread(small));
+        const gray = keep(new cv.Mat());
+        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+        cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
+        const edges = keep(new cv.Mat());
+        const kernel = keep(cv.Mat.ones(3, 3, cv.CV_8U));
+        const imageArea = small.width * small.height;
+        let bestArea = imageArea * 0.2;
+
+        // Two attempts: edge based, then brightness based
+        for (const method of ['edges', 'threshold']) {
+            if (method === 'edges') {
+                cv.Canny(gray, edges, 50, 150);
+                cv.dilate(edges, edges, kernel);
+            } else {
+                cv.threshold(gray, edges, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+            }
+            const contours = keep(new cv.MatVector());
+            const hierarchy = keep(new cv.Mat());
+            cv.findContours(edges, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+            for (let i = 0; i < contours.size(); i++) {
+                const c = contours.get(i);
+                const approx = new cv.Mat();
+                cv.approxPolyDP(c, approx, 0.02 * cv.arcLength(c, true), true);
+                const area = Math.abs(cv.contourArea(approx));
+                if (approx.rows === 4 && area > bestArea && area < imageArea * 0.98 && cv.isContourConvex(approx)) {
+                    bestArea = area;
+                    best = [0, 1, 2, 3].map(j => ({
+                        x: approx.data32S[j * 2] / k * scale,
+                        y: approx.data32S[j * 2 + 1] / k * scale
+                    }));
+                }
+                approx.delete(); c.delete();
+            }
+            if (best) break;
+        }
+    } catch (err) {
+        console.error(err);
+    } finally {
+        mats.forEach(m => m.delete());
+    }
+
+    if (best) {
+        points = orderCorners(best);
+        drawOverlay();
+        setStatus("Corners detected. Check and scan.");
+    } else {
+        setStatus("Corners not found. Adjust manually.");
+    }
+    return !!best;
+}
+
+$('autoDetectBtn').addEventListener('click', autoDetectCorners);
+
+$('resetBtn').addEventListener('click', () => {
+    points = insetCorners(0);
+    drawOverlay();
+});
+
+$('rotateBtn').addEventListener('click', () => {
+    const rotated = document.createElement('canvas');
+    rotated.width = sourceCanvas.height;
+    rotated.height = sourceCanvas.width;
+    const rctx = rotated.getContext('2d');
+    rctx.translate(rotated.width, 0);
+    rctx.rotate(Math.PI / 2);
+    rctx.drawImage(sourceCanvas, 0, 0);
+
+    const oldScale = scale;
+    const imagePoints = points.map(p => ({ x: sourceCanvas.height - p.y / oldScale, y: p.x / oldScale }));
+    sourceCanvas = rotated;
+    clearResult();
+    const newScale = Math.min(1, 650 / sourceCanvas.width);
+    setupCanvas(orderCorners(imagePoints.map(p => ({ x: p.x * newScale, y: p.y * newScale }))));
+});
 
 function getEdgeMidpoints() {
     return [
@@ -261,9 +475,16 @@ function getEdgeMidpoints() {
     ];
 }
 
+// Canvas pixels per on-screen pixel, so handles stay finger-sized on small screens
+function displayRatio() {
+    const w = inputCanvas.getBoundingClientRect().width;
+    return w ? inputCanvas.width / w : 1;
+}
+
 function drawOverlay() {
+    const r = displayRatio();
     ctx.clearRect(0, 0, inputCanvas.width, inputCanvas.height);
-    ctx.drawImage(imgElement, 0, 0, inputCanvas.width, inputCanvas.height);
+    ctx.drawImage(sourceCanvas, 0, 0, inputCanvas.width, inputCanvas.height);
 
     // Dim area outside polygon
     ctx.save();
@@ -291,7 +512,7 @@ function drawOverlay() {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, 7, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, 7 * r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
     });
@@ -302,7 +523,7 @@ function drawOverlay() {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 9 * r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
     });
@@ -310,13 +531,17 @@ function drawOverlay() {
 
 function updateLoupe(canvasX, canvasY) {
     loupeCanvas.style.display = 'block';
+    // Keep the loupe on the opposite side of the corner being dragged
+    const onRight = canvasX > inputCanvas.width / 2;
+    loupeCanvas.style.left = onRight ? '12px' : 'auto';
+    loupeCanvas.style.right = onRight ? 'auto' : '12px';
     const origX = canvasX / scale;
     const origY = canvasY / scale;
     const zoomSize = 80;
 
     loupeCtx.clearRect(0, 0, 120, 120);
     loupeCtx.drawImage(
-        imgElement,
+        sourceCanvas,
         origX - zoomSize / 2, origY - zoomSize / 2, zoomSize, zoomSize,
         0, 0, 120, 120
     );
@@ -340,20 +565,23 @@ function getPointerPos(e) {
 function handleStart(e) {
     if (!imageLoaded) return;
     const pos = getPointerPos(e);
-    for (let i = 0; i < 4; i++) {
-        if (Math.hypot(points[i].x - pos.x, points[i].y - pos.y) < 20) {
-            dragState = { type: 'corner', index: i, lastPos: pos };
-            updateLoupe(points[i].x, points[i].y);
-            return;
-        }
+    const reach = 22 * displayRatio();
+    const nearest = (list) => {
+        let index = -1, best = reach;
+        list.forEach((p, i) => {
+            const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+            if (d < best) { best = d; index = i; }
+        });
+        return index;
+    };
+    let i = nearest(points);
+    if (i >= 0) {
+        dragState = { type: 'corner', index: i, lastPos: pos };
+        updateLoupe(points[i].x, points[i].y);
+        return;
     }
-    const midpoints = getEdgeMidpoints();
-    for (let i = 0; i < 4; i++) {
-        if (Math.hypot(midpoints[i].x - pos.x, midpoints[i].y - pos.y) < 20) {
-            dragState = { type: 'edge', index: i, lastPos: pos };
-            return;
-        }
-    }
+    i = nearest(getEdgeMidpoints());
+    if (i >= 0) dragState = { type: 'edge', index: i, lastPos: pos };
 }
 
 function clamp(val, min, max) {
@@ -393,6 +621,10 @@ function handleMove(e) {
 }
 
 function handleEnd() {
+    if (dragState) {
+        points = orderCorners(points);
+        drawOverlay();
+    }
     dragState = null;
     loupeCanvas.style.display = 'none';
 }
@@ -403,106 +635,161 @@ window.addEventListener('mouseup', handleEnd);
 inputCanvas.addEventListener('touchstart', handleStart, { passive: false });
 inputCanvas.addEventListener('touchmove', handleMove, { passive: false });
 window.addEventListener('touchend', handleEnd);
+window.addEventListener('touchcancel', handleEnd);
+window.addEventListener('resize', () => { if (imageLoaded) drawOverlay(); });
+$('tabDesktop').addEventListener('click', () => { if (imageLoaded) drawOverlay(); });
 
 // --- IMAGE PROCESSING ENGINE ---
+let sliderTimer = null;
 contrastSlider.addEventListener('input', () => {
     contrastVal.innerText = contrastSlider.value;
-    if (!document.getElementById('crispScanBtn').disabled) processDocument(lastMode);
+    clearTimeout(sliderTimer);
+    if (hasResult && lastMode !== 'bw') sliderTimer = setTimeout(() => processDocument(lastMode), 200);
 });
 
 function processDocument(mode) {
-    if (!cvReady) return;
+    if (!cvReady || !imageLoaded) return;
+    if (!isConvexQuad(points)) return setStatus("Invalid frame: corners must form a four-sided shape.");
     lastMode = mode;
-    document.getElementById('scanStatusText').innerText = "Processing...";
+    setStatus("Processing...");
+    const imagePoints = points.map(p => ({ x: p.x / scale, y: p.y / scale }));
+    const source = sourceCanvas;
 
     setTimeout(() => {
-        let tempCanvas = document.createElement('canvas');
-        tempCanvas.width = imgElement.width;
-        tempCanvas.height = imgElement.height;
-        tempCanvas.getContext('2d').drawImage(imgElement, 0, 0);
-        
-        let src = cv.imread(tempCanvas);
-        let srcCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
-            points[0].x / scale, points[0].y / scale,
-            points[1].x / scale, points[1].y / scale,
-            points[2].x / scale, points[2].y / scale,
-            points[3].x / scale, points[3].y / scale
-        ]);
+        const mats = [];
+        const keep = (m) => { mats.push(m); return m; };
+        try {
+            const [tl, tr, br, bl] = imagePoints;
+            const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+            const outW = Math.max(1, Math.round(Math.max(dist(tl, tr), dist(bl, br))));
+            const outH = Math.max(1, Math.round(Math.max(dist(tl, bl), dist(tr, br))));
 
-        const widthTop = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) / scale;
-        const widthBottom = Math.hypot(points[2].x - points[3].x, points[2].y - points[3].y) / scale;
-        const maxWidth = Math.max(widthTop, widthBottom);
+            const src = keep(cv.imread(source));
+            const srcCoords = keep(cv.matFromArray(4, 1, cv.CV_32FC2, imagePoints.flatMap(p => [p.x, p.y])));
+            const dstCoords = keep(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, outW, 0, outW, outH, 0, outH]));
+            const M = keep(cv.getPerspectiveTransform(srcCoords, dstCoords));
+            const warped = keep(new cv.Mat());
+            cv.warpPerspective(src, warped, M, new cv.Size(outW, outH), cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
 
-        const heightLeft = Math.hypot(points[3].x - points[0].x, points[3].y - points[0].y) / scale;
-        const heightRight = Math.hypot(points[2].x - points[1].x, points[2].y - points[1].y) / scale;
-        const maxHeight = Math.max(heightLeft, heightRight);
+            const gray = keep(new cv.Mat());
+            cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
 
-        let dstCoords = cv.matFromArray(4, 1, cv.CV_32FC2, [
-            0, 0, maxWidth, 0, maxWidth, maxHeight, 0, maxHeight
-        ]);
+            // Estimate paper lighting on a reduced copy (much faster on large photos)
+            const k = Math.min(1, 1000 / Math.max(outW, outH));
+            const small = keep(new cv.Mat());
+            cv.resize(gray, small, new cv.Size(Math.max(1, Math.round(outW * k)), Math.max(1, Math.round(outH * k))), 0, 0, cv.INTER_AREA);
+            const kSize = Math.max(31, Math.floor(Math.min(small.cols, small.rows) / 15)) | 1;
+            cv.GaussianBlur(small, small, new cv.Size(kSize, kSize), 0);
+            const bg = keep(new cv.Mat());
+            cv.resize(small, bg, new cv.Size(outW, outH), 0, 0, cv.INTER_LINEAR);
 
-        let M = cv.getPerspectiveTransform(srcCoords, dstCoords);
-        let warped = new cv.Mat();
-        cv.warpPerspective(src, warped, M, new cv.Size(maxWidth, maxHeight), cv.INTER_CUBIC);
+            const finalOutput = keep(new cv.Mat());
+            const alpha = parseFloat(contrastSlider.value);
 
-        let gray = new cv.Mat();
-        cv.cvtColor(warped, gray, cv.COLOR_RGBA2GRAY);
+            if (mode === 'color') {
+                // Divide R, G, B by the same lighting estimate so hues are preserved
+                const rgb = keep(new cv.Mat());
+                cv.cvtColor(warped, rgb, cv.COLOR_RGBA2RGB);
+                const bg3 = keep(new cv.Mat());
+                cv.cvtColor(bg, bg3, cv.COLOR_GRAY2RGB);
+                const flat = keep(new cv.Mat());
+                cv.divide(rgb, bg3, flat, 235.0);
+                const a = 1 + (alpha - 1) * 0.4;
+                flat.convertTo(finalOutput, -1, a, 255 * (1 - a) + 8);
+            } else {
+                const normalized = keep(new cv.Mat());
+                cv.divide(gray, bg, normalized, 255.0);
+                if (mode === 'crisp') {
+                    const blurred = keep(new cv.Mat());
+                    const sharpened = keep(new cv.Mat());
+                    cv.GaussianBlur(normalized, blurred, new cv.Size(0, 0), 1.5);
+                    cv.addWeighted(normalized, 1.6, blurred, -0.6, 0, sharpened);
+                    sharpened.convertTo(finalOutput, -1, alpha, 255 * (1 - alpha) + 15);
+                } else {
+                    cv.threshold(normalized, finalOutput, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+                }
+            }
 
-        let bg = new cv.Mat();
-        let kSize = Math.max(31, Math.floor(Math.min(maxWidth, maxHeight) / 15) | 1);
-        cv.GaussianBlur(gray, bg, new cv.Size(kSize, kSize), 0);
-
-        let normalized = new cv.Mat();
-        cv.divide(gray, bg, normalized, 255.0);
-
-        let finalOutput = new cv.Mat();
-
-        if (mode === 'crisp') {
-            let blurred = new cv.Mat();
-            let sharpened = new cv.Mat();
-            cv.GaussianBlur(normalized, blurred, new cv.Size(0, 0), 1.5);
-            cv.addWeighted(normalized, 1.6, blurred, -0.6, 0, sharpened);
-
-            let alpha = parseFloat(contrastSlider.value);
-            let beta = 255 * (1 - alpha) + 15;
-            sharpened.convertTo(finalOutput, -1, alpha, beta);
-
-            blurred.delete();
-            sharpened.delete();
-        } else {
-            cv.threshold(normalized, finalOutput, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+            cv.imshow('outputCanvas', finalOutput);
+            hasResult = true;
+            $('downloadPngBtn').disabled = false;
+            $('addPageBtn').disabled = false;
+            updatePageButtons();
+            setStatus(`Done (${outW}×${outH})`);
+        } catch (err) {
+            console.error(err);
+            setStatus("Processing failed. Try a smaller image or adjust corners.");
+        } finally {
+            mats.forEach(m => m.delete());
         }
-
-        cv.imshow('outputCanvas', finalOutput);
-        document.getElementById('downloadPngBtn').disabled = false;
-        document.getElementById('downloadPdfBtn').disabled = false;
-        document.getElementById('scanStatusText').innerText = `Done (${Math.round(maxWidth)}×${Math.round(maxHeight)})`;
-
-        src.delete(); srcCoords.delete(); dstCoords.delete(); M.delete();
-        warped.delete(); gray.delete(); bg.delete(); normalized.delete(); finalOutput.delete();
     }, 30);
 }
 
-document.getElementById('crispScanBtn').addEventListener('click', () => processDocument('crisp'));
-document.getElementById('bwScanBtn').addEventListener('click', () => processDocument('bw'));
+$('crispScanBtn').addEventListener('click', () => processDocument('crisp'));
+$('colorScanBtn').addEventListener('click', () => processDocument('color'));
+$('bwScanBtn').addEventListener('click', () => processDocument('bw'));
 
 // --- DOWNLOAD PNG & PDF ---
-document.getElementById('downloadPngBtn').addEventListener('click', () => {
-    const link = document.createElement('a');
-    link.download = 'ProScan-Document.png';
-    link.href = outputCanvas.toDataURL('image/png');
-    link.click();
+function fileStamp() {
+    const d = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+}
+
+$('downloadPngBtn').addEventListener('click', () => {
+    outputCanvas.toBlob((blob) => {
+        const link = document.createElement('a');
+        link.download = `ProScan-${fileStamp()}.png`;
+        link.href = URL.createObjectURL(blob);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
 });
 
-document.getElementById('downloadPdfBtn').addEventListener('click', () => {
+function currentPage() {
+    return { data: outputCanvas.toDataURL('image/jpeg', 0.92), w: outputCanvas.width, h: outputCanvas.height };
+}
+
+function updatePageButtons() {
+    const n = pages.length;
+    $('downloadPdfBtn').innerText = n ? `Save PDF (${n} page${n > 1 ? 's' : ''})` : 'Save PDF';
+    $('downloadPdfBtn').disabled = !(n || hasResult);
+    $('clearPagesBtn').hidden = n === 0;
+}
+
+$('addPageBtn').addEventListener('click', () => {
+    pages.push(currentPage());
+    updatePageButtons();
+    setStatus(`Page ${pages.length} added`);
+});
+
+$('clearPagesBtn').addEventListener('click', () => {
+    if (!confirm(`Remove all ${pages.length} added page(s)?`)) return;
+    pages = [];
+    updatePageButtons();
+});
+
+$('downloadPdfBtn').addEventListener('click', () => {
+    if (!window.jspdf) return alert("PDF library not loaded. Check internet and reload.");
     const { jsPDF } = window.jspdf;
-    const imgData = outputCanvas.toDataURL('image/jpeg', 0.95);
-    const orientation = outputCanvas.width > outputCanvas.height ? 'l' : 'p';
-    const pdf = new jsPDF({
-        orientation: orientation,
-        unit: 'px',
-        format: [outputCanvas.width, outputCanvas.height]
+    const size = $('pageSizeSelect').value;
+    let pdf = null;
+
+    (pages.length ? pages : [currentPage()]).forEach((page) => {
+        const orientation = page.w > page.h ? 'l' : 'p';
+        const format = size === 'fit' ? [page.w * 0.48, page.h * 0.48] : size; // 0.48 pt/px = 150 dpi
+        if (!pdf) pdf = new jsPDF({ orientation, unit: 'pt', format });
+        else pdf.addPage(format, orientation);
+
+        const pw = pdf.internal.pageSize.getWidth();
+        const ph = pdf.internal.pageSize.getHeight();
+        const margin = size === 'fit' ? 0 : 18;
+        const k = Math.min((pw - 2 * margin) / page.w, (ph - 2 * margin) / page.h);
+        pdf.addImage(page.data, 'JPEG', (pw - page.w * k) / 2, (ph - page.h * k) / 2, page.w * k, page.h * k);
     });
-    pdf.addImage(imgData, 'JPEG', 0, 0, outputCanvas.width, outputCanvas.height);
-    pdf.save('ProScan-Document.pdf');
+    pdf.save(`ProScan-${fileStamp()}.pdf`);
+});
+
+window.addEventListener('beforeunload', (e) => {
+    if (pages.length) { e.preventDefault(); e.returnValue = ''; }
 });

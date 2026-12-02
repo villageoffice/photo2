@@ -22,6 +22,7 @@
         <div class="mode-tabs">
             <button id="tabDesktop" class="tab-btn active">PC / Laptop Studio</button>
             <button id="tabMobile" class="tab-btn">Mobile Camera Mode</button>
+            <button id="tabHelp" class="tab-btn">Help / സഹായം</button>
         </div>
     </header>
 
@@ -41,10 +42,26 @@
                 <span id="contrastVal">1.8</span>
             </div>
 
+            <button id="autoDetectBtn" class="btn" disabled>Auto Corners</button>
+            <button id="rotateBtn" class="btn" disabled>Rotate 90°</button>
+            <button id="resetBtn" class="btn" disabled>Full Image</button>
+
             <button id="crispScanBtn" class="btn success" disabled>Smart Crisp Scan</button>
+            <button id="colorScanBtn" class="btn" disabled>Colour Map Scan</button>
             <button id="bwScanBtn" class="btn" disabled>High Contrast B&W</button>
+
             <button id="downloadPngBtn" class="btn" disabled>Save PNG</button>
+            <div class="control-group">
+                <span>PDF Page:</span>
+                <select id="pageSizeSelect">
+                    <option value="a4" selected>A4</option>
+                    <option value="a3">A3</option>
+                    <option value="fit">Image size</option>
+                </select>
+            </div>
+            <button id="addPageBtn" class="btn" disabled>Add Page</button>
             <button id="downloadPdfBtn" class="btn" disabled>Save PDF</button>
+            <button id="clearPagesBtn" class="btn" hidden>Clear Pages</button>
         </div>
 
         <div class="workspace">
@@ -75,16 +92,16 @@
     <div id="mobileView">
         <h3>Mobile Wireless Scanner Camera</h3>
         <p class="mobile-hint">
-            Enter the 4-character PIN shown on your Laptop/PC screen (same Wi-Fi).
+            Enter the 6-character PIN shown on your Laptop/PC screen (same Wi-Fi recommended).
         </p>
 
         <div class="pin-input-box">
-            <input type="text" id="mobilePinInput" maxlength="4" placeholder="PIN">
+            <input type="text" id="mobilePinInput" maxlength="6" placeholder="PIN" autocomplete="off">
             <button id="mobileConnectBtn" class="btn primary">Connect</button>
         </div>
         <p id="mobileConnStatus" class="mobile-status">Not connected</p>
 
-        <video id="mobileVideo" autoplay playsinline></video>
+        <video id="mobileVideo" autoplay playsinline muted></video>
         
         <div class="mobile-controls">
             <button id="switchCamBtn" class="btn">Switch Camera</button>
@@ -93,13 +110,123 @@
         <p class="mobile-subhint">Tap white button or click Capture on PC</p>
     </div>
 
+    <!-- HELP VIEW -->
+    <div id="helpView">
+        <article class="help">
+            <h2>ProScan Studio — ഉപയോഗ സഹായി</h2>
+            <p>മൊബൈലിലോ ക്യാമറയിലോ എടുത്ത രേഖകളുടെയും മാപ്പുകളുടെയും ചരിഞ്ഞ ഫോട്ടോ നേരെയാക്കി, നിഴൽ കുറച്ച്, തെളിഞ്ഞ PNG അല്ലെങ്കിൽ PDF ആക്കാനുള്ള ഉപകരണമാണിത്.</p>
+
+            <section>
+                <h3>1. എന്തിനെല്ലാം ഉപയോഗിക്കാം</h3>
+                <ul>
+                    <li>ഓഫീസ് കത്തുകൾ, ഉത്തരവുകൾ, അപേക്ഷകൾ, രസീതുകൾ</li>
+                    <li>ഫീൽഡ് സ്കെച്ച്, സൈറ്റ് പ്ലാൻ, ലൊക്കേഷൻ മാപ്പ്, സർവേ / കഡസ്ട്രൽ മാപ്പുകൾ</li>
+                    <li>രജിസ്റ്റർ പേജുകൾ, നോട്ടീസ് ബോർഡ്, വൈറ്റ് ബോർഡ്</li>
+                    <li>പല പേജുള്ള ഫയൽ ഒറ്റ PDF ആക്കാൻ</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>2. പെട്ടെന്ന് തുടങ്ങാൻ</h3>
+                <ol>
+                    <li>മുകളിലെ ബാഡ്ജ് <b>Engine Ready</b> ആകുന്നതുവരെ കാത്തിരിക്കുക.</li>
+                    <li><b>Upload File</b> വഴി ഫോട്ടോ തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ <b>Connect Mobile Camera</b> ഉപയോഗിക്കുക.</li>
+                    <li>നാല് മൂലകളും ശരിയാണോ എന്ന് നോക്കി ആവശ്യമെങ്കിൽ നീക്കുക.</li>
+                    <li>ഒരു സ്കാൻ രീതി തിരഞ്ഞെടുക്കുക.</li>
+                    <li><b>Save PNG</b> അല്ലെങ്കിൽ <b>Save PDF</b> അമർത്തുക.</li>
+                </ol>
+            </section>
+
+            <section>
+                <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ</h3>
+                <ol>
+                    <li>ഈ സൈറ്റ് <b>https</b> ലിങ്കിൽ (ഉദാ: GitHub Pages) തുറക്കണം. കമ്പ്യൂട്ടറിൽ നിന്ന് ഫയൽ നേരിട്ട് തുറന്നാൽ QR കോഡ് ഫോണിൽ പ്രവർത്തിക്കില്ല.</li>
+                    <li>PC-യിൽ <b>Connect Mobile Camera</b> അമർത്തുക. QR കോഡും 6 അക്ഷര PIN-ഉം കാണാം.</li>
+                    <li>ഫോണിൽ QR സ്കാൻ ചെയ്യുക. അല്ലെങ്കിൽ സൈറ്റ് തുറന്ന് <b>Mobile Camera Mode</b>-ൽ PIN നൽകി <b>Connect</b> അമർത്തുക.</li>
+                    <li>ക്യാമറ അനുമതി ചോദിക്കുമ്പോൾ <b>Allow</b> നൽകുക.</li>
+                    <li>ഫോണിലെ വെളുത്ത ബട്ടണോ PC-യിലെ <b>Capture Full-Res Photo</b> ബട്ടണോ അമർത്തുക. ഫോട്ടോ PC-യിൽ എത്തും.</li>
+                    <li>അടുത്ത പേജിന് വീണ്ടും <b>Connect Mobile Camera</b> തുറന്ന് Capture അമർത്തിയാൽ മതി; PIN വീണ്ടും വേണ്ട.</li>
+                </ol>
+                <p class="note">രണ്ട് ഉപകരണങ്ങൾക്കും ഇന്റർനെറ്റ് വേണം (ബന്ധം സ്ഥാപിക്കാൻ PeerJS-ന്റെ പൊതു സെർവർ ഉപയോഗിക്കുന്നു). ഒരേ Wi-Fi ആണെങ്കിൽ ബന്ധം എളുപ്പവും വേഗവുമാണ്.</p>
+            </section>
+
+            <section>
+                <h3>4. മൂലകൾ ക്രമീകരിക്കൽ</h3>
+                <table>
+                    <tr><th>നിയന്ത്രണം</th><th>ഉപയോഗം</th></tr>
+                    <tr><td><span class="dot red"></span> ചുവന്ന ബിന്ദു</td><td>ഒരു മൂല മാത്രം നീക്കാൻ. വലുതാക്കിയ കാഴ്ച (ലൂപ്പ്) കൃത്യത നൽകും.</td></tr>
+                    <tr><td><span class="dot blue"></span> നീല ബിന്ദു</td><td>ഒരു വശം മുഴുവനായി സമാന്തരമായി നീക്കാൻ.</td></tr>
+                    <tr><td>Auto Corners</td><td>രേഖയുടെ അരികുകൾ സ്വയം കണ്ടെത്തും. ഇരുണ്ട പശ്ചാത്തലത്തിൽ വെളുത്ത പേപ്പർ ആണെങ്കിൽ നന്നായി പ്രവർത്തിക്കും.</td></tr>
+                    <tr><td>Rotate 90°</td><td>ഫോട്ടോ വലത്തോട്ട് തിരിക്കാൻ.</td></tr>
+                    <tr><td>Full Image</td><td>ക്രോപ്പ് ഇല്ലാതെ ചിത്രം മുഴുവൻ എടുക്കാൻ (ഫ്ലാറ്റ്ബെഡ് സ്കാൻ, സ്ക്രീൻഷോട്ട്).</td></tr>
+                </table>
+            </section>
+
+            <section>
+                <h3>5. സ്കാൻ രീതികൾ</h3>
+                <table>
+                    <tr><th>രീതി</th><th>ഏറ്റവും അനുയോജ്യം</th></tr>
+                    <tr><td>Smart Crisp Scan</td><td>അച്ചടിച്ചതോ എഴുതിയതോ ആയ രേഖകൾ. ഗ്രേ നിറത്തിൽ, മൂർച്ചയുള്ള അക്ഷരങ്ങൾ.</td></tr>
+                    <tr><td>Colour Map Scan</td><td>നിറമുള്ള മാപ്പുകൾ, സീൽ, നീല മഷി ഒപ്പ്, ഹൈലൈറ്റ്.</td></tr>
+                    <tr><td>High Contrast B&amp;W</td><td>വ്യക്തമായ അച്ചടി, ലൈൻ ഡ്രോയിങ്. ഫയൽ ചെറുതാകും; മങ്ങിയ പെൻസിൽ വരകൾ നഷ്ടപ്പെടാം.</td></tr>
+                </table>
+                <p><b>Crispness</b> സ്ലൈഡർ കൂട്ടിയാൽ കോൺട്രാസ്റ്റ് കൂടും. മങ്ങിയ വരകൾ മാഞ്ഞുപോയാൽ കുറയ്ക്കുക. B&amp;W രീതിയിൽ ഇത് ബാധകമല്ല.</p>
+            </section>
+
+            <section>
+                <h3>6. സേവ് ചെയ്യൽ, പല പേജുള്ള PDF</h3>
+                <ol>
+                    <li>ഒന്നാം പേജ് സ്കാൻ ചെയ്ത് <b>Add Page</b> അമർത്തുക.</li>
+                    <li>അടുത്ത ഫോട്ടോ എടുത്ത് സ്കാൻ ചെയ്ത് വീണ്ടും <b>Add Page</b>.</li>
+                    <li>അവസാനം <b>Save PDF (n pages)</b> അമർത്തുക. ലിസ്റ്റിൽ ചേർത്ത പേജുകൾ മാത്രമേ PDF-ൽ വരൂ.</li>
+                    <li>പുതിയ ഫയൽ തുടങ്ങാൻ <b>Clear Pages</b>.</li>
+                </ol>
+                <p>ഒറ്റ പേജിന് നേരിട്ട് <b>Save PDF</b> അമർത്തിയാൽ മതി. <b>PDF Page</b>-ൽ A4, A3, അല്ലെങ്കിൽ Image size തിരഞ്ഞെടുക്കാം.</p>
+                <p class="note">A4 / A3 തിരഞ്ഞെടുക്കുമ്പോൾ ചിത്രം പേജിൽ ഒതുങ്ങുന്ന വലുപ്പത്തിലാകും. മാപ്പിന്റെ യഥാർത്ഥ സ്കെയിൽ നിലനിൽക്കണമെന്നില്ല; സ്കെയിൽ ബാറോ അളവുകളോ ആശ്രയിക്കുക. ഈ ഫോട്ടോ സ്കാനിൽ നിന്ന് നേരിട്ട് അളന്നെടുക്കരുത്.</p>
+            </section>
+
+            <section>
+                <h3>7. നല്ല ഫോട്ടോയ്ക്ക്</h3>
+                <ul>
+                    <li>പേപ്പർ നിരപ്പായ, ഇരുണ്ട നിറമുള്ള പ്രതലത്തിൽ വെക്കുക.</li>
+                    <li>ആവശ്യത്തിന് വെളിച്ചം വേണം; ഫോണിന്റെ നിഴൽ വീഴാതെ നോക്കുക.</li>
+                    <li>ക്യാമറ പേപ്പറിന് നേരെ മുകളിൽ പിടിക്കുക; രേഖ ഫ്രെയിം നിറയണം.</li>
+                    <li>മടക്കുള്ള മാപ്പുകൾ നിവർത്തി വെക്കുക. വളവുകൾ ഈ ടൂൾ നേരെയാക്കില്ല.</li>
+                    <li>ഏറ്റവും ഉയർന്ന വ്യക്തത വേണമെങ്കിൽ ഫോണിന്റെ സ്വന്തം ക്യാമറയിൽ എടുത്ത് Upload ചെയ്യുക. ലൈവ് ക്യാമറ വീഡിയോ ഫ്രെയിം ആണ് എടുക്കുന്നത്.</li>
+                </ul>
+            </section>
+
+            <section>
+                <h3>8. പ്രശ്നങ്ങളും പരിഹാരങ്ങളും</h3>
+                <table>
+                    <tr><th>പ്രശ്നം</th><th>പരിഹാരം</th></tr>
+                    <tr><td>Loading Engine... മാറുന്നില്ല</td><td>ഇന്റർനെറ്റ് പരിശോധിച്ച് പേജ് റീലോഡ് ചെയ്യുക. ആദ്യതവണ കുറച്ച് സമയമെടുക്കും.</td></tr>
+                    <tr><td>ക്യാമറ തുറക്കുന്നില്ല</td><td>https ലിങ്ക് ഉപയോഗിക്കുക. ബ്രൗസർ സെറ്റിങ്സിൽ ക്യാമറ അനുമതി നൽകുക. WhatsApp-ന്റെ ഉള്ളിലെ ബ്രൗസറിന് പകരം Chrome / Safari ഉപയോഗിക്കുക.</td></tr>
+                    <tr><td>PIN കണ്ടെത്താനായില്ല</td><td>PC-യിലെ പേജ് തുറന്നുതന്നെയിരിക്കണം. PIN വീണ്ടും പരിശോധിക്കുക.</td></tr>
+                    <tr><td>ബന്ധം സ്ഥാപിക്കുന്നില്ല</td><td>രണ്ടും ഒരേ Wi-Fi അല്ലെങ്കിൽ ഫോൺ ഹോട്ട്സ്പോട്ടിൽ ആക്കുക. ഓഫീസ് ഫയർവാൾ തടയാൻ സാധ്യതയുണ്ട്.</td></tr>
+                    <tr><td>ഫലം വളഞ്ഞോ തലതിരിഞ്ഞോ വരുന്നു</td><td>മൂലകൾ പരസ്പരം മുറിച്ചുകടക്കരുത്. Rotate ഉപയോഗിച്ച് നേരെയാക്കുക.</td></tr>
+                </table>
+            </section>
+
+            <section>
+                <h3>9. സ്വകാര്യത</h3>
+                <ul>
+                    <li>ചിത്രം പ്രോസസ്സ് ചെയ്യുന്നതും PDF ഉണ്ടാക്കുന്നതും നിങ്ങളുടെ ബ്രൗസറിൽ തന്നെയാണ്.</li>
+                    <li>മൊബൈൽ ബന്ധം WebRTC (എൻക്രിപ്റ്റ് ചെയ്തത്) ആണ്. ബന്ധം തുടങ്ങാൻ പൊതു സെർവർ വേണം; നേരിട്ട് ബന്ധം സാധ്യമല്ലെങ്കിൽ ഡാറ്റ ഒരു റിലേ സെർവർ വഴി പോകാം.</li>
+                    <li>PIN മറ്റുള്ളവരുമായി പങ്കിടരുത്. രഹസ്യസ്വഭാവമുള്ള രേഖകൾക്ക് മൊബൈൽ ലിങ്കിന് പകരം <b>Upload File</b> ഉപയോഗിക്കുന്നതാണ് സുരക്ഷിതം.</li>
+                    <li>പേജ് അടച്ചാൽ Add Page ലിസ്റ്റ് മാഞ്ഞുപോകും; അതിനുമുമ്പ് PDF സേവ് ചെയ്യുക.</li>
+                </ul>
+            </section>
+        </article>
+    </div>
+
     <!-- MODAL FOR PC QR & REMOTE SHUTTER -->
     <div id="connectModal" class="modal-backdrop">
         <div class="modal">
             <h3>Connect Mobile Phone Camera</h3>
             <p>Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
             <div id="qrcode"></div>
-            <div class="pin-display" id="pcPinDisplay">----</div>
+            <div class="pin-display" id="pcPinDisplay">------</div>
             <p id="pcConnStatus" class="pc-conn-status">Waiting for phone connection...</p>
 
             <div class="live-feed-box" id="liveFeedBox">
