@@ -138,7 +138,7 @@
             </section>
 
             <section>
-                <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ</h3>
+                <h3>3. മൊബൈൽ ക്യാമറ ബന്ധിപ്പിക്കൽ (വെബ്സൈറ്റ് / GitHub Pages)</h3>
                 <ol>
                     <li>ഈ സൈറ്റ് <b>https</b> ലിങ്കിൽ (ഉദാ: GitHub Pages) തുറക്കണം. കമ്പ്യൂട്ടറിൽ നിന്ന് ഫയൽ നേരിട്ട് തുറന്നാൽ QR കോഡ് ഫോണിൽ പ്രവർത്തിക്കില്ല.</li>
                     <li>PC-യിൽ <b>Connect Mobile Camera</b> അമർത്തുക. QR കോഡും 6 അക്ഷര PIN-ഉം കാണാം.</li>
@@ -148,6 +148,19 @@
                     <li>അടുത്ത പേജിന് വീണ്ടും <b>Connect Mobile Camera</b> തുറന്ന് Capture അമർത്തിയാൽ മതി; PIN വീണ്ടും വേണ്ട.</li>
                 </ol>
                 <p class="note">രണ്ട് ഉപകരണങ്ങൾക്കും ഇന്റർനെറ്റ് വേണം (ബന്ധം സ്ഥാപിക്കാൻ PeerJS-ന്റെ പൊതു സെർവർ ഉപയോഗിക്കുന്നു). ഒരേ Wi-Fi ആണെങ്കിൽ ബന്ധം എളുപ്പവും വേഗവുമാണ്.</p>
+            </section>
+
+            <section>
+                <h3>3A. ഒരേ Wi-Fi രീതി (എളുപ്പം, ശുപാർശ)</h3>
+                <ol>
+                    <li>ZIP ഫയൽ ഒരു ഫോൾഡറിലേക്ക് <b>Extract All</b> ചെയ്യുക.</li>
+                    <li><b>start-proscan.bat</b> ഡബിൾ ക്ലിക്ക് ചെയ്യുക. PC-യിൽ Python ഇല്ലെങ്കിൽ ആദ്യതവണ python.org-ൽ നിന്ന് തനിയെ ഡൗൺലോഡ് ചെയ്ത് ഇതേ ഫോൾഡറിൽ സജ്ജമാക്കും (ഇന്റർനെറ്റ് വേണം).</li>
+                    <li>Windows Firewall ചോദിച്ചാൽ Private നെറ്റ്‌വർക്കിൽ <b>Allow</b> നൽകുക. കറുത്ത ജനൽ അടയ്ക്കരുത്.</li>
+                    <li>തുറക്കുന്ന പേജിൽ <b>Connect Mobile Camera</b> അമർത്തി QR ഫോണിൽ സ്കാൻ ചെയ്യുക.</li>
+                    <li>ഫോണിൽ <b>ഫോട്ടോ എടുക്കുക</b> അമർത്തുക. ഫോട്ടോ PC-യിൽ തനിയെ വരും.</li>
+                </ol>
+                <p>ഫോണിന്റെ സ്വന്തം ക്യാമറയാണ് ഉപയോഗിക്കുന്നത്, അതിനാൽ വ്യക്തത കൂടും. ഫോട്ടോ ലോക്കൽ നെറ്റ്‌വർക്കിൽ മാത്രം സഞ്ചരിക്കും. PC-യിൽ പേജിന്റെ ലൈബ്രറികൾ ലോഡ് ചെയ്യാൻ ഇന്റർനെറ്റ് വേണം.</p>
+                <p class="note">പേജ് തുറക്കുന്നില്ലെങ്കിൽ: QR-ന് താഴെയുള്ള മറ്റൊരു വിലാസം തിരഞ്ഞെടുക്കുക; Firewall അനുമതി പരിശോധിക്കുക. ചില ഓഫീസ് / ഗസ്റ്റ് Wi-Fi ഉപകരണങ്ങൾ തമ്മിലുള്ള ബന്ധം തടയും; അപ്പോൾ ഫോണിന്റെ ഹോട്ട്സ്പോട്ടിൽ PC ബന്ധിപ്പിക്കുക.</p>
             </section>
 
             <section>
@@ -224,8 +237,9 @@
     <div id="connectModal" class="modal-backdrop">
         <div class="modal">
             <h3>Connect Mobile Phone Camera</h3>
-            <p>Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
+            <p id="modalHint">Scan this QR code with your phone camera, or open this site on your phone, tap <strong>Mobile Camera Mode</strong>, and enter the PIN:</p>
             <div id="qrcode"></div>
+            <div id="lanAddresses"></div>
             <div class="pin-display" id="pcPinDisplay">------</div>
             <p id="pcConnStatus" class="pc-conn-status">Waiting for phone connection...</p>
 

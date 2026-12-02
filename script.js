@@ -74,10 +74,66 @@ function setPcStatus(text, ok) {
     el.classList.toggle('ok', !!ok);
 }
 
-$('openPhoneLinkBtn').addEventListener('click', () => {
+$('openPhoneLinkBtn').addEventListener('click', async () => {
     $('connectModal').style.display = 'flex';
-    if (!pcPeer) initPcPeer();
+    await lanReady;
+    if (lanInfo) showLanLink();
+    else if (!pcPeer) initPcPeer();
 });
+
+// --- SAME WI-FI / LAN LINK (when the page is opened through server.py) ---
+let lanInfo = null;
+const lanHeaders = { 'X-ProScan': '1' };
+
+async function detectLanServer() {
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+    try {
+        const res = await fetch('/api/info', { headers: lanHeaders });
+        if (!res.ok) return;
+        lanInfo = await res.json();
+        pollLanPhotos();
+    } catch (err) { /* ordinary web server: use the internet link instead */ }
+}
+const lanReady = detectLanServer();
+
+function showLanLink(index = 0) {
+    const { urls, code } = lanInfo;
+    $('qrcode').innerHTML = '';
+    $('lanAddresses').innerHTML = '';
+    $('pcPinDisplay').innerText = code;
+    if (!urls.length) return setPcStatus("No network found. Connect this PC to Wi-Fi and reopen.");
+
+    $('modalHint').innerText = "ഫോണും PC-യും ഒരേ Wi-Fi-ൽ ആക്കി ഈ QR കോഡ് സ്കാൻ ചെയ്യുക:";
+    if (typeof QRCode !== 'undefined') {
+        new QRCode($('qrcode'), { text: `${urls[index]}?k=${code}`, width: 180, height: 180 });
+    }
+    urls.forEach((url, i) => { // PCs with several adapters have several addresses
+        const b = document.createElement('button');
+        b.className = 'btn' + (i === index ? ' primary' : '');
+        b.innerText = url;
+        b.addEventListener('click', () => showLanLink(i));
+        $('lanAddresses').appendChild(b);
+    });
+    setPcStatus("Waiting for photo from phone...");
+}
+
+async function pollLanPhotos() {
+    try {
+        const res = await fetch('/api/next', { headers: lanHeaders });
+        if (res.status === 200) {
+            const reader = new FileReader();
+            reader.onload = () => {
+                loadPhotoIntoCanvas(reader.result);
+                $('connectModal').style.display = 'none';
+                switchMode('desktop');
+            };
+            reader.readAsDataURL(await res.blob());
+        }
+    } catch (err) {
+        setPcStatus("server.py stopped. Start it again and reload this page.");
+    }
+    setTimeout(pollLanPhotos, 1500);
+}
 
 $('closeModalBtn').addEventListener('click', () => {
     $('connectModal').style.display = 'none';
@@ -225,6 +281,11 @@ function connectToPC() {
 
     const peer = new Peer();
     mobilePeer = peer;
+    setTimeout(() => {
+        if (peer === mobilePeer && !(mobileConn && mobileConn.open)) {
+            setMobileStatus("Could not connect. The network may be blocking it. See Help: Same Wi-Fi method.");
+        }
+    }, 20000);
     peer.on('error', (err) => {
         if (peer !== mobilePeer) return;
         setMobileStatus(err.type === 'peer-unavailable'

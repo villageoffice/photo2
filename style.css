@@ -479,3 +479,14 @@ video#mobileVideo {
 
 .dot.red { background: var(--danger); }
 .dot.blue { background: var(--accent); }
+
+#qrcode:empty {
+    display: none;
+}
+
+#lanAddresses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+}
